@@ -1,0 +1,35 @@
+services:
+  client:
+    build: ./client
+    container_name: lab-client
+    hostname: client
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    volumes:
+      - ./logs:/var/log/suricata
+    networks:
+      lab:
+        ipv4_address: 172.30.0.10
+  
+  kali:
+    build: ./kali
+    container_name: lab_kali
+    hostname: kali
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    command: sleep infinity
+    stdin_open: true
+    tty: true
+    networks:
+      lab:
+        ipv4_address: 172.30.0.20
+
+networks:
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
