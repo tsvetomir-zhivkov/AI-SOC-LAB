@@ -31,6 +31,7 @@ def recent_events(ip, limit=20, path=EVE_PATH):
             "proto": e.get("proto"),
             "app": e.get("app_proto"),
         }
+
         if "alert" in e:
             item["alert"] = clip(e["alert"].get("signature"))
         if "http" in e:
@@ -58,7 +59,7 @@ TOOL_DEFINITIONS = [
                 "type": "object",
                 "properties": {
                     "ip": {"type": "string", "description": "IPv4 or IPv6 address"},
-                    "limit": {"type": "integer", "description": "How many events, 1 to 50"},
+                    "limit": {"type": "integer", "description": "How many events to obtain, 1 to 50"},
                 },
                 "required": ["ip"],
             },

@@ -1,0 +1,29 @@
+# Remove all existing rules
+flush ruleset
+
+# Create the firewall table
+table inet lab {
+    set blocked {
+        type ipv4_addr
+        flags timeout
+    }
+
+    # Forward filter
+    chain forward {
+        type filter hook forward priority 0; policy drop;
+        ip saddr @blocked drop
+        ip daddr @blocked drop
+        ct state established, related accept
+        ct state invalid drop
+        iifname "eth2" oifname "eth0" accept comment "attacker may attack the victims"
+        counter comment "everything else: dropped by the policy"
+    }
+
+    # Input filter
+    chain input {
+        type filter hook input priority 0; policy drop;
+        iifname "lo" accept
+        ct state established, related accept
+        icmp type echo-request accept comment "ping the gateway"
+    }
+}

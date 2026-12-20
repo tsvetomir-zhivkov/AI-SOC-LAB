@@ -36,9 +36,11 @@ def investigate(ip):
         reply = client.chat.completions.create(model=MODEL, messages=messages, tools=TOOL_DEFINITIONS, temperature=0)
         message = reply.choices[0].message
 
+        # Return if tools are not gonna be used anymore
         if not message.tool_calls:
             return message.content
     
+        # Remember the answer
         messages.append(message.model_dump(exclude_none=True))
 
         for call in message.tool_calls:
@@ -47,7 +49,7 @@ def investigate(ip):
             messages.append({
                 "role": "tool",
                 "tool_call_id": call.id,
-                "content": json.dumps(result)[:8000],  # cap what goes back into the model
+                "content": json.dumps(result)[:8000],
             })
     return "Stopped: the model used too many steps without an answer."
 

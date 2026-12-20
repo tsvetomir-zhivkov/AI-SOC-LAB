@@ -1,18 +1,47 @@
 services:
-  client:
+  router:   # Virtual router
+    build: ./router
+    container_name: lab-router
+    hostname: router
+    cap_add:
+      - NET_ADMIN   # network administration
+      - NET_RAW     # raw sockets (open raw and packet sockets)
+      - SYS_NICE    # scheduling priority
+    sysctls:
+      - net.ipv4.ip_forward=1   # IPv4 packet forwarding (the container can act as a router)
+    volumes: 
+      - ./logs:/var/log/suricata # Suricata logs
+    networks:  # Connect the machine (router) to both networks
+      attacker-net:
+        interface_name: eth2
+        ipv4_address: 10.10.20.254
+      lab-net: 
+        interface_name: eth0
+        ipv4_address: 10.10.10.254
+  client1:  # Client 1
     build: ./client
-    container_name: lab-client
-    hostname: client
+    container_name: lab-client1
+    hostname: client1
     cap_add:
       - NET_ADMIN
       - NET_RAW
-      - SYS_NICE
     volumes:
-      - ./logs:/var/log/suricata
+      - ./ssh-logs/client1:/var/log/ssh  # SSH logs
     networks:
-      lab:
-        ipv4_address: 172.30.0.10
-  
+      lab-net:
+        ipv4_address: 10.10.10.10
+  client2:  # Client 2
+    build: ./client
+    container_name: lab-client2
+    hostname: client2
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes: 
+      - ./ssh-logs/client2:/var/log/ssh   # SSH logs
+    networks:
+      lab-net:
+        ipv4_address: 10.10.10.20
   kali:
     build: ./kali
     container_name: lab_kali
@@ -20,16 +49,36 @@ services:
     cap_add:
       - NET_ADMIN
       - NET_RAW
-    command: sleep infinity
-    stdin_open: true
-    tty: true
+    command: ["sh", "-c", "ip route del default 2>/dev/null; ip route add 10.10.10.0/24 via 10.10.20.254 && exec sleep infinity"]
+    stdin_open: true  # Keeps STDIN open
+    tty: true # Allocates a pseudo-terminal (interactive terminal)
     networks:
-      lab:
-        ipv4_address: 172.30.0.20
+      attacker-net:
+        ipv4_address: 10.10.20.10
+  redis:  # TODO: I may have problems with Docker protections rules between containers
+    image: redis:7-alpine
+    container_name: lab-redis
+    ports: 
+      - "127.0.0.1:6379:6379"
+    networks:
+      - mgmt-net
 
 networks:
-  lab:
-    internal: true
+  attacker-net:
+    driver_opts:  
+      com.docker.network.bridge.enable_ip_masquerade: "false"   # Disable masquerading
+      com.docker.network.bridge.gateway_mode_ipv4: "nat-unprotected"
     ipam:
       config:
-        - subnet: 172.30.0.0/24
+        - subnet: 10.10.20.0/24
+  lab-net:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+      com.docker.network.bridge.gateway_mode_ipv4: "nat-unprotected"
+    ipam:
+      config:
+        - subnet: 10.10.10.0/24
+  mgmt-net:
+    ipam:
+      config:
+        - subnet: 10.10.30.0/24
