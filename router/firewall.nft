@@ -1,29 +1,71 @@
-# Remove all existing rules
-flush ruleset
+# Router firewall: a NAT gateway like a company's internet router.
+#
+#   eth2 = outside (attacker-net, public IP 10.10.20.254)
+#   eth0 = inside  (lab-net, 10.10.10.254)
+#   eth1 = management (mgmt-net, 10.10.30.254)
+# Interface names are pinned with interface_name in docker-compose.yml;
+# start.sh checks that each IP sits on the expected interface before loading this file.
 
-# Create the firewall table
+define OUT_IF    = "eth2"
+define IN_IF     = "eth0"
+define PUBLIC_IP = 10.10.20.254
+define CLIENT1   = 10.10.10.10
+define CLIENT2   = 10.10.10.20
+
+# Replace only our own table (Docker keeps its own rules, for example for its DNS).
+# "table ... {}" creates the table if it is missing, so the delete never fails.
+table inet lab {}
+delete table inet lab
+
 table inet lab {
+    # Named counters, so we can see what happens (exported to JSON by export_state.sh)
+    counter dnat_client1   {}
+    counter dnat_client2   {}
+    counter blocked_drops  {}
+    counter fwd_dnat_new   {}
+    counter fwd_out_to_in_drop {}
+    counter fwd_other_drop {}
+    counter input_drop     {}
+
+    # IPs blocked by the agents or by hand. Every element must have a timeout.
+    # "counter" gives every element its own packet/byte counter.
     set blocked {
         type ipv4_addr
         flags timeout
+        counter
     }
 
-    # Forward filter
+    # Port forwarding (DNAT): only on the outside interface, only to the public IP.
+    # No SNAT: the clients see the attacker's real source IP.
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        iifname $OUT_IF ip daddr $PUBLIC_IP tcp dport 2201 counter name "dnat_client1" dnat ip to $CLIENT1:22
+        iifname $OUT_IF ip daddr $PUBLIC_IP tcp dport 2202 counter name "dnat_client2" dnat ip to $CLIENT2:22
+    }
+
+    # Traffic passing THROUGH the router
     chain forward {
-        type filter hook forward priority 0; policy drop;
-        ip saddr @blocked drop
-        ip daddr @blocked drop
-        ct state established, related accept
-        ct state invalid drop
-        iifname "eth2" oifname "eth0" accept comment "attacker may attack the victims"
-        counter comment "everything else: dropped by the policy"
+        type filter hook forward priority filter; policy drop;
+        # 1. Blocked IPs first, in both directions, even for existing connections
+        ip saddr @blocked counter name "blocked_drops" drop
+        ip daddr @blocked counter name "blocked_drops" drop
+        # 2. Replies to connections we already allowed
+        ct state established,related accept
+        # 3. New connections that our DNAT rules created (only to the two SSH ports)
+        iifname $OUT_IF oifname $IN_IF ct status dnat ct state new ip daddr { $CLIENT1, $CLIENT2 } tcp dport 22 counter name "fwd_dnat_new" accept
+        # 4. Anything else from outside to inside
+        iifname $OUT_IF oifname $IN_IF counter name "fwd_out_to_in_drop" drop
+        # Everything else (clients -> outside, anything -> mgmt) is dropped by the policy.
+        # Outbound NAT for the clients comes in Phase 6.
+        counter name "fwd_other_drop"
     }
 
-    # Input filter
+    # Traffic TO the router itself: no services from any network, not even ping.
+    # (Forwarded ports never reach this chain: after DNAT they go through "forward".)
     chain input {
-        type filter hook input priority 0; policy drop;
+        type filter hook input priority filter; policy drop;
         iifname "lo" accept
-        ct state established, related accept
-        icmp type echo-request accept comment "ping the gateway"
+        ct state established,related accept
+        counter name "input_drop"
     }
 }

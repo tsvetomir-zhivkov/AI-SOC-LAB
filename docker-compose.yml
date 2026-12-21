@@ -11,6 +11,7 @@ services:
       - net.ipv4.ip_forward=1   # IPv4 packet forwarding (the container can act as a router)
     volumes: 
       - ./logs:/var/log/suricata # Suricata logs
+      - ./router-state:/var/lib/router-state   # nft counter/set JSON export (read-only info for agents)
     networks:  # Connect the machine (router) to both networks
       attacker-net:
         interface_name: eth2
@@ -18,6 +19,9 @@ services:
       lab-net: 
         interface_name: eth0
         ipv4_address: 10.10.10.254
+      mgmt-net:
+        interface_name: eth1
+        ipv4_address: 10.10.30.254
   client1:  # Client 1
     build: ./client
     container_name: lab-client1
@@ -49,7 +53,8 @@ services:
     cap_add:
       - NET_ADMIN
       - NET_RAW
-    command: ["sh", "-c", "ip route del default 2>/dev/null; ip route add 10.10.10.0/24 via 10.10.20.254 && exec sleep infinity"]
+    # Default route via the router's public IP; no route to 10.10.10.0/24
+    command: ["sh", "-c", "ip route replace default via 10.10.20.254 && exec sleep infinity"]
     stdin_open: true  # Keeps STDIN open
     tty: true # Allocates a pseudo-terminal (interactive terminal)
     networks:
@@ -61,7 +66,8 @@ services:
     ports: 
       - "127.0.0.1:6379:6379"
     networks:
-      - mgmt-net
+      mgmt-net:
+        ipv4_address: 10.10.30.2
 
 networks:
   attacker-net:

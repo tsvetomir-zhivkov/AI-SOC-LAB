@@ -1,8 +1,9 @@
-#!bin/bash
+#!/bin/bash
 set -e
 
 ip route del default 2>/dev/null || true
-ip route add 10.10.30.0/24 via 10.10.10.254
+# Everything goes via the router; the clients have no route to 10.10.20.0/24
+ip route add default via 10.10.10.254
 
 # Start SSH server
 /usr/sbin/sshd -E /var/log/ssh/sshd.log

@@ -1,6 +1,6 @@
 FROM ubuntu:24.04
 
-ENV DEBIAN_FRONTEND=noninteracitve
+ENV DEBIAN_FRONTEND=noninteractive
 
 # Download packages
 RUN apt-get update \
@@ -29,6 +29,7 @@ RUN suricata-update --local /etc/suricata/rules/local.rules
 
 # Copy firewall rules
 COPY firewall.nft /etc/lab/firewall.nft
+COPY export_state.sh /usr/local/bin/export_state.sh
 COPY start.sh /start.sh
-RUN chmod +x /start.sh
+RUN chmod +x /start.sh /usr/local/bin/export_state.sh
 CMD ["/start.sh"]
