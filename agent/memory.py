@@ -3,7 +3,7 @@ import json
 import os
 import sys
 
-MEMORY_FILE = "memory.jsonl"
+MEMORY_FILE = os.environ.get("MEMORY_FILE", "memory.jsonl")
 
 def add(lesson):
     record = {"time": datetime.datetime.now().isoformat(timespec="seconds"),

@@ -18,7 +18,8 @@ RUN useradd -m -s /bin/bash router \
     && printf 'PasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/lab.conf
 
 # Determine the protected network (Suricata)
-RUN sed -i 's|^\(\s*\)HOME_NET: .*|\1HOME_NET: "[10.10.10.0/24]"|' /etc/suricata/suricata.yaml
+# The router's public IP is part of what we protect: scans of it should raise alerts too
+RUN sed -i 's|^\(\s*\)HOME_NET: .*|\1HOME_NET: "[10.10.10.0/24,10.10.20.254]"|' /etc/suricata/suricata.yaml
 
 # Download ET Open rules
 #RUN suricata-update

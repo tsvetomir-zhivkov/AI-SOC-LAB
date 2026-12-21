@@ -1,3 +1,31 @@
+# Shared settings for every agent container (one image, one program per container).
+# No capabilities, read-only filesystem, non-root user (set in agent/Dockerfile),
+# management network only. Logs are mounted read-only per service.
+x-agent: &agent
+  build: ./agent
+  image: lab-agents:latest
+  read_only: true
+  tmpfs:
+    - /tmp                      # heartbeat file for the health check
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  stop_signal: SIGINT           # Python stops cleanly on Ctrl+C (KeyboardInterrupt)
+  restart: unless-stopped
+  depends_on:
+    redis:
+      condition: service_healthy
+  networks:
+    - mgmt-net
+
+# Environment for every agent. API keys come ONLY from env_file (agent/.env),
+# and only the LLM services get that file.
+x-agent-env: &agent-env
+  REDIS_URL: redis://10.10.30.2:6379/0
+  EVE_PATH: /logs/suricata/eve.json
+  SSH_LOG_DIR: /logs/ssh
+  ROUTER_STATE_DIR: /router-state
+
 services:
   router:   # Virtual router
     build: ./router
@@ -65,9 +93,93 @@ services:
     container_name: lab-redis
     ports: 
       - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     networks:
       mgmt-net:
         ipv4_address: 10.10.30.2
+
+  # ---------------- Agents (built from agent/Dockerfile) ----------------
+  sensor-alerts:                # Suricata alerts -> LLM triage
+    <<: *agent
+    container_name: lab-sensor-alerts
+    command: ["python", "suricata_agent.py"]
+    env_file: ./agent/.env
+    environment: *agent-env
+    volumes:
+      - ./logs:/logs/suricata:ro
+
+  sensor-http:                  # HTTP rules, LLM only for flagged requests
+    <<: *agent
+    container_name: lab-sensor-http
+    command: ["python", "http_sensor.py"]
+    env_file: ./agent/.env
+    environment: *agent-env
+    volumes:
+      - ./logs:/logs/suricata:ro
+
+  sensor-flow:                  # rules only: scans, sweeps, rates, bytes
+    <<: *agent
+    container_name: lab-sensor-flow
+    command: ["python", "flow_sensor.py"]
+    environment: *agent-env
+    volumes:
+      - ./logs:/logs/suricata:ro
+
+  sensor-dns:                   # rules only: odd names, NXDOMAIN, query rate
+    <<: *agent
+    container_name: lab-sensor-dns
+    command: ["python", "dns_sensor.py"]
+    environment: *agent-env
+    volumes:
+      - ./logs:/logs/suricata:ro
+
+  sensor-ssh-client1:           # rules only: sshd log of client1
+    <<: *agent
+    container_name: lab-sensor-ssh-client1
+    command: ["python", "auth_sensor.py", "/logs/ssh/client1/sshd.log",
+              "--host", "client1", "--server-ip", "10.10.10.10"]
+    environment: *agent-env
+    volumes:
+      - ./ssh-logs/client1:/logs/ssh/client1:ro
+
+  sensor-ssh-client2:           # rules only: sshd log of client2
+    <<: *agent
+    container_name: lab-sensor-ssh-client2
+    command: ["python", "auth_sensor.py", "/logs/ssh/client2/sshd.log",
+              "--host", "client2", "--server-ip", "10.10.10.20"]
+    environment: *agent-env
+    volumes:
+      - ./ssh-logs/client2:/logs/ssh/client2:ro
+
+  firewall-check:               # rules only: do the router's blocks work?
+    <<: *agent
+    container_name: lab-firewall-check
+    command: ["python", "firewall_check.py"]
+    environment: *agent-env
+    volumes:
+      - ./logs:/logs/suricata:ro
+      - ./ssh-logs/client1:/logs/ssh/client1:ro
+      - ./ssh-logs/client2:/logs/ssh/client2:ro
+      - ./router-state:/router-state:ro
+
+  commander:                    # agent loop with read-only tools -> "decisions" stream
+    <<: *agent
+    container_name: lab-commander
+    command: ["python", "commander.py"]
+    env_file: ./agent/.env
+    environment:
+      <<: *agent-env
+      DECISIONS_FILE: /data/decisions.jsonl
+      MEMORY_FILE: /data/memory.jsonl
+    volumes:
+      - ./logs:/logs/suricata:ro
+      - ./ssh-logs/client1:/logs/ssh/client1:ro
+      - ./ssh-logs/client2:/logs/ssh/client2:ro
+      - commander-data:/data    # the only writable place: decisions + lessons
 
 networks:
   attacker-net:
@@ -88,3 +200,6 @@ networks:
     ipam:
       config:
         - subnet: 10.10.30.0/24
+
+volumes:
+  commander-data:

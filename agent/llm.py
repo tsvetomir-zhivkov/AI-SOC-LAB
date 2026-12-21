@@ -4,11 +4,15 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from pydantic import ValidationError
 
+from usage import log_usage
+
 load_dotenv()
 
 # Create the AI client
 def make_client(prefix):
-    new_client = OpenAI(base_url=os.environ[f"{prefix}_BASE_URL"], api_key=os.environ.get(f"{prefix}_API_KEY", "not-needed"))
+    # timeout/max_retries: a hanging API must not freeze a sensor forever
+    new_client = OpenAI(base_url=os.environ[f"{prefix}_BASE_URL"], api_key=os.environ.get(f"{prefix}_API_KEY", "not-needed"),
+                        timeout=60, max_retries=2)
     return new_client, os.environ[f"{prefix}_MODEL"]
 
 client, MODEL = make_client("LLM")
@@ -21,7 +25,8 @@ def extract_json(text):
     return json.loads(text[start : end + 1])
 
 # Ask AI
-def ask_json(system_prompt, user_message, schema, retries=2):
+def ask_json(system_prompt, user_message, schema, retries=2, sensor="unknown"):
+    """Ask for JSON matching `schema`; every call is logged with `sensor` and its token usage."""
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_message}
@@ -40,6 +45,7 @@ def ask_json(system_prompt, user_message, schema, retries=2):
                 }
             }    
         )
+        log_usage(sensor, MODEL, getattr(reply, "usage", None))
         text = reply.choices[0].message.content or ""
         try:
             # Return answer validated to the schema

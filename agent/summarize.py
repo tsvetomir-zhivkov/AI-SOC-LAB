@@ -1,6 +1,9 @@
+from untrusted import clean
+
+
 def clip(value, limit=200):
-    text = str(value) if value is not None else ""
-    return text if len(text) <= limit else text[:limit] + "..."
+    """Untrusted text, without control characters and at most `limit` characters."""
+    return clean(value, limit)
 
 def summarize(alerts, max_groups=20):
     groups = {}
@@ -19,7 +22,7 @@ def summarize(alerts, max_groups=20):
                 "count": 0,                                     # How many times the alert has occurred
                 "dest_ports": set(),                            # Set of attacked ports
                 "distinct_dest_ports": 0,                       # How many ports were affected
-                "fist_seen": a.get("timestamp"),                # When is the alert first seen
+                "first_seen": a.get("timestamp"),               # When is the alert first seen
                 "last_seen": a.get("timestamp"),                # When is the alert last seen
             }
             groups[key] = g

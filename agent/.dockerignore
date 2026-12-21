@@ -1,0 +1,10 @@
+# Never copy secrets, data or local junk into the image
+.env
+*.env
+.env.*
+.venv
+__pycache__
+*.pyc
+*.jsonl
+*.db
+*.log

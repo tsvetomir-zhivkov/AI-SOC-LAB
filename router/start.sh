@@ -29,6 +29,8 @@ echo "Firewall loaded."
 echo "State export started."
 
 rm -f /var/run/suricata.pid
-# Suricata listens on the INSIDE interface: it sees traffic after DNAT
-echo "Starting Suricata on $LAB_ETH ..."
-exec suricata -i "$LAB_ETH" -k none
+# Suricata listens on the INSIDE interface: it sees traffic after DNAT (real client IP).
+# It also listens on the OUTSIDE interface, so scans of the public IP are visible too
+# (most of those packets are dropped by the router and never reach the inside).
+echo "Starting Suricata on $LAB_ETH (inside) and $KALI_ETH (outside) ..."
+exec suricata -i "$LAB_ETH" -i "$KALI_ETH" -k none

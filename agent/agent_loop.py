@@ -4,6 +4,7 @@ import json
 from pydantic import ValidationError
 
 from llm import extract_json
+from usage import log_usage
 
 
 def run_tool(call, tools):
@@ -18,7 +19,7 @@ def run_tool(call, tools):
         return {"error": str(err)[:300]}
 
 
-def run_agent(client, model, messages, tool_definitions, tools, schema, max_steps=6):
+def run_agent(client, model, messages, tool_definitions, tools, schema, max_steps=6, sensor="agent"):
     """Loop: the model calls tools until it answers; the answer must match `schema`."""
     for step in range(1, max_steps + 1):
         reply = client.chat.completions.create(
@@ -35,6 +36,7 @@ def run_agent(client, model, messages, tool_definitions, tools, schema, max_step
                 }
             }   
         )
+        log_usage(sensor, model, getattr(reply, "usage", None))   # every call: tokens = cost
         message = reply.choices[0].message
 
         if message.tool_calls:  # the model wants data first
@@ -42,8 +44,10 @@ def run_agent(client, model, messages, tool_definitions, tools, schema, max_step
             for call in message.tool_calls:
                 print(f"  step {step}: {call.function.name}({call.function.arguments})")
                 result = run_tool(call, tools)
+                # Tool results come from logs: mark them as untrusted data for the model
+                content = json.dumps({"untrusted_data": result}, default=str)
                 messages.append({"role": "tool", "tool_call_id": call.id,
-                                 "content": json.dumps(result)[:8000]})
+                                 "content": content.replace("<", "\\u003c")[:8000]})
             continue
 
         text = message.content or ""  # no tool call: this should be the final answer
