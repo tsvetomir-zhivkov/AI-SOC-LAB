@@ -126,64 +126,61 @@ def ip_history(ip, days=7):
 # The description the model sees. Its quality decides how well the model uses the tool.
 TOOL_DEFINITIONS = [
     {
-        "type": "function",
-        "function": {
-            "name": "recent_events",
-            "description": "Get the most recent network events (alerts, flows, HTTP, SSH, DNS) "
-                           "where the given IP address is the source or the destination. "
-                           "A finding shows only some of the requests or events: to see more of one "
-                           "kind, set event_type, and for web attacks set suspicious_only to get only "
-                           "the HTTP requests that pattern rules flag (with their reasons).",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "ip": {"type": "string", "description": "IPv4 or IPv6 address"},
-                    "limit": {"type": "integer", "description": "How many events to obtain, 1 to 50"},
-                    "event_type": {"type": "string", "enum": list(EVENT_TYPES),
-                                   "description": "Optional: only events of this type"},
-                    "suspicious_only": {"type": "boolean",
-                                        "description": "Optional, HTTP only: only requests flagged as "
-                                                       "suspicious (path traversal, SQL injection, XSS, "
-                                                       "long URL, scanner user agent)"},
-                },
-                "required": ["ip"],
+        "name": "recent_events",
+        "description": "Get the most recent network events (alerts, flows, HTTP, SSH, DNS) "
+                       "where the given IP address is the source or the destination. "
+                       "A finding shows only some of the requests or events: to see more of one "
+                       "kind, set event_type, and for web attacks set suspicious_only to get only "
+                       "the HTTP requests that pattern rules flag (with their reasons).",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "ip": {"type": "string", "description": "IPv4 or IPv6 address"},
+                "limit": {"type": "integer", "description": "How many events to obtain, 1 to 50"},
+                "event_type": {"type": "string", "enum": list(EVENT_TYPES),
+                               "description": "Optional: only events of this type"},
+                "suspicious_only": {"type": "boolean",
+                                    "description": "Optional, HTTP only: only requests flagged as "
+                                                   "suspicious (path traversal, SQL injection, XSS, "
+                                                   "long URL, scanner user agent)"},
             },
+            "required": ["ip"],
+            "additionalProperties": False,
         },
     },
     {
-        "type": "function",
-        "function": {
-            "name": "auth_events",
-            "description": "Get recent SSH server log lines (failed/accepted logins, disconnects) "
-                           "that mention the given IP, from the lab clients' sshd logs.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "ip": {"type": "string", "description": "IPv4 or IPv6 address"},
-                    "host": {"type": "string", "description": "Optional: " + " or ".join(network.HOSTS)},
-                    "limit": {"type": "integer", "description": "How many lines, 1 to 50"},
-                },
-                "required": ["ip"],
+        "name": "auth_events",
+        "description": "Get recent SSH server log lines (failed/accepted logins, disconnects) "
+                       "that mention the given IP, from the lab clients' sshd logs.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "ip": {"type": "string", "description": "IPv4 or IPv6 address"},
+                "host": {"type": "string", "description": "Optional: " + " or ".join(network.HOSTS)},
+                "limit": {"type": "integer", "description": "How many lines, 1 to 50"},
             },
+            "required": ["ip"],
+            "additionalProperties": False,
         },
     },
 ]
 
 TOOL_DEFINITIONS.append({
-    "type": "function",
-    "function": {
-        "name": "ip_history",
-        "description": "Long-term memory: what our own SOC database knows about an IP over the "
-                       "last days: profile, findings by source, earlier decisions, executed "
-                       "actions and the human analyst's verdicts.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "ip": {"type": "string", "description": "IPv4 or IPv6 address"},
-                "days": {"type": "integer", "description": "How many days back, 1 to 90 (default 7)"},
-            },
-            "required": ["ip"],
+    "name": "ip_history",
+    "description": "Long-term memory: what our own SOC database knows about an IP over the "
+                   "last days: profile, findings by source, earlier decisions, executed "
+                   "actions and the human analyst's verdicts.",
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "ip": {"type": "string", "description": "IPv4 or IPv6 address"},
+            "days": {"type": "integer", "description": "How many days back, 1 to 90 (default 7)"},
         },
+        "required": ["ip"],
+        "additionalProperties": False,
     },
 })
 

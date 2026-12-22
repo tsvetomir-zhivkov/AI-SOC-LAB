@@ -304,7 +304,7 @@ class BusTest(unittest.TestCase):
 
 class RunToolTest(unittest.TestCase):
     def call(self, name, arguments):
-        return SimpleNamespace(function=SimpleNamespace(name=name, arguments=arguments))
+        return SimpleNamespace(type="tool_use", id="toolu_1", name=name, input=arguments)
 
     def test_only_schema_arguments_pass(self):
         seen = {}
@@ -313,7 +313,7 @@ class RunToolTest(unittest.TestCase):
             seen.update(ip=ip, limit=limit, extra=kw)
             return []
         with mock.patch("builtins.print"):
-            run_tool(self.call("recent_events", '{"ip": "10.10.20.10", "path": "/dev/zero"}'),
+            run_tool(self.call("recent_events", {"ip": "10.10.20.10", "path": "/dev/zero"}),
                      {"recent_events": recent_events}, TOOL_DEFINITIONS)
         self.assertEqual(seen, {"ip": "10.10.20.10", "limit": 20, "extra": {}})
 
@@ -323,10 +323,10 @@ class RunToolTest(unittest.TestCase):
         self.assertNotIn("path", inspect.signature(tools.recent_events).parameters)
 
     def test_bad_arguments(self):
-        for args in ("not json", "[1]", "null"):
+        for args in ("not json", [1], None):
             self.assertIn("error", run_tool(self.call("recent_events", args),
                                             {"recent_events": lambda **k: []}, TOOL_DEFINITIONS))
-        self.assertIn("error", run_tool(self.call("rm_rf", "{}"), {}, TOOL_DEFINITIONS))
+        self.assertIn("error", run_tool(self.call("rm_rf", {}), {}, TOOL_DEFINITIONS))
 
 
 class LimiterTest(unittest.TestCase):

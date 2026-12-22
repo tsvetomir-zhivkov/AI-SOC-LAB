@@ -142,7 +142,7 @@ Test decisions: `docker compose exec executor python tests/send_test_decisions.p
 - `schemas.py`: the Pydantic models Finding, FindingList and Decision.
 - `untrusted.py`: `clean()` (strips control characters, clips), `safe_ip()`, `safe_port()`,
   and `wrap()` (puts the "UNTRUSTED data" markers around data in prompts and escapes `<` `>`).
-- `llm.py`: an OpenAI-compatible client (currently Gemini); `usage.py` logs every LLM call
+- `llm.py`: the official anthropic SDK (Claude); `usage.py` logs every LLM call
   (sensor, tokens, seconds) to the stream "llm_usage"; `llm_cost.py` reports it.
 - `agent_loop.py`: the commander's tool loop (max 6 steps). `tools.py`: read-only tools.
 - `db.py`: the ONLY module with SQL (SQLite, WAL mode, busy timeout 5 s, parameterized

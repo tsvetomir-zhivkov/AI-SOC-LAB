@@ -1,23 +1,35 @@
-"""The LLM client (OpenAI-compatible; currently Gemini). EVERY call goes through chat():
+"""The LLM client: the official anthropic SDK (Claude). EVERY call goes through chat():
 
-  - the shared limiter (llm_limit.py) is asked first: a sensor whose budget is used up is
-    refused at once (LLMUnavailable), the commander waits for a slot
-  - no fast retries (max_retries=0): a 429 starts a shared pause for as long as the server
-    asks, and the call counts as failed
-  - every call is logged with its tokens; every skipped call is logged too
+  - the shared limiter (llm_limit.py) is asked before EVERY try: a sensor whose budget is
+    used up is refused at once (LLMUnavailable), the commander waits for a slot
+  - at most TRIES tries, and a new try only after a timeout, a connection error, a 429 or a
+    5xx error (the SDK's own retries are off, so every try is counted in the limiter)
+  - a 429 starts a shared pause for as long as the server asks
+  - max_tokens is always set (MAX_TOKENS per client); an answer that stops at max_tokens, or
+    a refusal, is a failed call
+  - the fixed part of every request (tools + system prompt) is cached (cache_control)
+  - every call is logged with its tokens (cached ones too), every failed try and every
+    skipped call too
 """
 import json
 import os
 import time
 
+import anthropic
+from anthropic import transform_schema
 from dotenv import load_dotenv
-from openai import BadRequestError, OpenAI, RateLimitError
-from pydantic import ValidationError
 
 import llm_limit
-from usage import log_skip, log_usage
+from heartbeat import beat
+from usage import log_failed, log_skip, log_usage
 
 load_dotenv()
+
+TIMEOUT = 60                                   # seconds per try
+TRIES = 3                                      # tries in total per call
+MAX_TOKENS = {"LLM": 4000, "COMMANDER": 8000}  # per client (.env prefix): sensors, commander
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+_settings = {}                                 # id(client) -> {"effort": ..., "max_tokens": ...}
 
 
 class LLMUnavailable(RuntimeError):
@@ -25,54 +37,64 @@ class LLMUnavailable(RuntimeError):
 
 
 def make_client(prefix):
-    # timeout: a hanging API must not freeze a sensor; max_retries=0: no fast retries
-    new_client = OpenAI(base_url=os.environ[f"{prefix}_BASE_URL"],
-                        api_key=os.environ.get(f"{prefix}_API_KEY", "not-needed"),
-                        timeout=60, max_retries=0)
+    """(client, model) from <prefix>_API_KEY, <prefix>_MODEL and <prefix>_EFFORT in .env."""
+    effort = os.environ.get(f"{prefix}_EFFORT") or None        # empty: the model's default
+    if effort is not None and effort not in EFFORTS:
+        raise ValueError(f"{prefix}_EFFORT must be one of {', '.join(EFFORTS)}, not {effort!r}")
+    # timeout: a hanging API must not freeze a sensor; max_retries=0: chat() makes the tries
+    new_client = anthropic.Anthropic(api_key=os.environ.get(f"{prefix}_API_KEY"),
+                                     timeout=TIMEOUT, max_retries=0)
+    _settings[id(new_client)] = {"effort": effort, "max_tokens": MAX_TOKENS.get(prefix, 4000)}
     return new_client, os.environ[f"{prefix}_MODEL"]
 
 
 client, MODEL = make_client("LLM")
 
 
-_LIMITS = {"minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
-           "multipleOf", "minItems", "maxItems", "pattern", "default"}
+def json_format(schema):
+    """output_config.format for structured outputs. transform_schema moves the limits the API
+    refuses (minimum, maximum, maxLength, ...) into the field descriptions; the callers still
+    check every answer against the full limits in schemas.py."""
+    return {"type": "json_schema", "schema": transform_schema(schema)}
 
 
-def claude_schema(node):
-    """The JSON form the way Claude wants it: no extra fields, every field required, no limits.
-    The limits are not lost: Pydantic still checks them when the answer arrives."""
-    if isinstance(node, list):
-        return [claude_schema(n) for n in node]
-    if not isinstance(node, dict):
-        return node
-    out = {k: claude_schema(v) for k, v in node.items() if k not in _LIMITS}
-    if out.get("type") == "object":
-        out["additionalProperties"] = False
-        out["required"] = list(out.get("properties", {}))
-    return out
+def answer_text(reply):
+    """The text of a reply (with structured outputs: the JSON)."""
+    return "".join(b.text for b in reply.content if getattr(b, "type", None) == "text")
 
 
-def chat(sensor, model=None, use_client=None, wait=0, **kwargs):
-    """One chat completion, within the shared limits. Returns the reply.
+def _retryable(err):
+    """Only a timeout, a connection error, a 429 or a 5xx is worth another try."""
+    return isinstance(err, (anthropic.APIConnectionError, anthropic.RateLimitError,
+                            anthropic.InternalServerError))   # timeouts are connection errors
+
+
+def _sleep(seconds):
+    end = time.time() + seconds
+    while time.time() < end:                  # keep the heartbeat alive while waiting
+        beat()
+        time.sleep(min(1, max(0.05, end - time.time())))
+
+
+def chat(sensor, model=None, use_client=None, wait=0, system=None, **kwargs):
+    """One Messages API call, within the shared limits. Returns the reply (a Message).
 
     wait > 0: wait up to that many seconds for a slot (and through a 429 pause), the
-    commander's way. wait = 0: refuse at once, the sensors' way (they fall back to code rules).
-    Raises LLMUnavailable when no answer can be had; other API errors also become LLMUnavailable.
+    commander's way. wait = 0: refuse at once, the sensors' way.
+    Raises LLMUnavailable when no answer can be had.
     """
     model = model or MODEL
     use_client = use_client or client
-
-    if "claude" in model:
-        kwargs.pop("temperature", None)      # newer Claude models refuse temperature=0
-        form = kwargs.get("response_format") or {}
-        if form.get("type") == "json_schema":
-            kwargs["response_format"] = {"type": "json_schema", "json_schema": {
-                "name": form["json_schema"].get("name", "answer"), "strict": True,
-                "schema": claude_schema(form["json_schema"]["schema"])}}
+    settings = _settings.get(id(use_client), {"effort": None, "max_tokens": 4000})
+    if settings["effort"]:
+        kwargs["output_config"] = {**kwargs.get("output_config", {}), "effort": settings["effort"]}
+    if isinstance(system, str):               # the fixed part: tools + system prompt are cached
+        kwargs["system"] = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+    elif system is not None:
+        kwargs["system"] = system
 
     deadline = time.time() + wait
-    while True:
+    for attempt in range(1, TRIES + 1):
         if wait > 0:
             ok, reason = llm_limit.acquire_waiting(sensor, max(0, deadline - time.time()))
         else:
@@ -82,20 +104,26 @@ def chat(sensor, model=None, use_client=None, wait=0, **kwargs):
             raise LLMUnavailable(reason)
         started = time.time()
         try:
-            reply = use_client.chat.completions.create(model=model, **kwargs)
-        except RateLimitError as err:
-            seconds = llm_limit.pause(sensor, llm_limit.retry_after(err))
-            log_skip(sensor, f"429 from the API: everyone in this project pauses {seconds} s")
-            if wait > 0 and time.time() + seconds < deadline:
-                continue                      # the commander waits out the pause, then tries once more
-            raise LLMUnavailable(f"429, paused {seconds} s") from err
-        except BadRequestError:
-            raise                             # the caller may change the request (JSON mode)
-        except Exception as err:              # timeout, connection, 5xx: no fast retry
-            log_skip(sensor, f"API error: {type(err).__name__}: {str(err)[:120]}")
-            raise LLMUnavailable(f"API error: {type(err).__name__}") from err
-        log_usage(sensor, model, getattr(reply, "usage", None), seconds=time.time() - started)
+            reply = use_client.messages.create(model=model, max_tokens=settings["max_tokens"], **kwargs)
+        except Exception as err:
+            log_failed(sensor, model, attempt, TRIES, time.time() - started, type(err).__name__)
+            if isinstance(err, anthropic.RateLimitError):
+                seconds = llm_limit.pause(sensor, llm_limit.retry_after(err))
+                log_skip(sensor, f"429 from the API: everyone in this project pauses {seconds} s")
+            if not _retryable(err):
+                raise LLMUnavailable(f"API error: {type(err).__name__}") from err
+            if attempt == TRIES:
+                raise LLMUnavailable(f"{TRIES} tries failed, the last with {type(err).__name__}") from err
+            if not isinstance(err, anthropic.RateLimitError):
+                _sleep(2 * attempt)           # short wait; after a 429 the shared pause decides
+            continue
+        seconds = time.time() - started
+        log_usage(sensor, model, getattr(reply, "usage", None), seconds=seconds)
+        if reply.stop_reason in ("max_tokens", "refusal"):
+            log_failed(sensor, model, attempt, TRIES, seconds, f"stop_reason {reply.stop_reason}")
+            raise LLMUnavailable(f"the answer stopped: {reply.stop_reason}")
         return reply
+    raise LLMUnavailable("no try left")       # not reached: the loop returns or raises
 
 
 # Text to JSON
@@ -106,55 +134,18 @@ def extract_json(text):
     return json.loads(text[start : end + 1])
 
 
-def ask_json(system_prompt, user_message, schema, retries=1, sensor="unknown"):
-    """Ask for JSON matching `schema` (a Pydantic model); returns the validated model."""
-    messages = [{"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_message}]
-    response_format = {"type": "json_schema",
-                       "json_schema": {"name": "triage", "schema": schema.model_json_schema(), "strict": True}}
-    for attempt in range(retries + 1):
-        reply = chat(sensor, messages=messages, temperature=0, response_format=response_format)
-        text = reply.choices[0].message.content or ""
-        try:
-            return schema.model_validate(extract_json(text))
-        except (ValueError, ValidationError) as err:
-            print(f" [attempt {attempt + 1}] invalid answer: {str(err)[:200]}")
-            messages.append({"role": "assistant", "content": text[:4000]})
-            messages.append({"role": "user", "content": f"That was not valid: {str(err)[:500]}\n"
-                                                        "Reply again with only the corrected JSON object."})
-    raise RuntimeError("the model did not return valid JSON")
-
-
-def ask_raw_json(system_prompt, user_message, json_schema, sensor="unknown", retries=1):
+def ask_raw_json(system_prompt, user_message, json_schema, sensor="unknown"):
     """Ask for one JSON object shaped like `json_schema`; return it as a dict (NOT validated).
 
-    The caller validates each item on its own (ai_sensor.check_findings), so one bad finding
-    does not throw away the whole answer. If the API refuses the strict schema format, we
-    fall back to plain JSON mode once (the prompt itself also describes the exact format).
-    Raises LLMUnavailable when the limit is reached or the API fails.
+    Structured outputs make the answer JSON in that shape; the caller still validates each
+    item on its own with the full limits (ai_sensor.check_findings), so one bad finding does
+    not throw away the whole answer. Raises LLMUnavailable when the limit is reached or the
+    API fails.
     """
-    messages = [{"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_message}]
-    response_format = {"type": "json_schema",
-                       "json_schema": {"name": "findings", "schema": json_schema, "strict": True}}
-    for attempt in range(retries + 1):
-        try:
-            reply = chat(sensor, messages=messages, temperature=0, response_format=response_format)
-        except BadRequestError as err:
-            if response_format.get("type") != "json_schema":
-                raise LLMUnavailable(f"request refused: {str(err)[:120]}") from err
-            print(f" [{sensor}] strict JSON schema refused by the API ({str(err)[:120]}), "
-                  "using plain JSON mode", flush=True)
-            response_format = {"type": "json_object"}
-            try:
-                reply = chat(sensor, messages=messages, temperature=0, response_format=response_format)
-            except BadRequestError as err2:
-                raise LLMUnavailable(f"request refused: {str(err2)[:120]}") from err2
-        text = reply.choices[0].message.content or ""
-        try:
-            return extract_json(text)
-        except ValueError as err:
-            print(f" [{sensor}] attempt {attempt + 1}: reply is not JSON: {str(err)[:200]}", flush=True)
-            messages.append({"role": "assistant", "content": text[:4000]})
-            messages.append({"role": "user", "content": "That was not valid JSON. Reply again with ONLY the JSON object."})
-    raise LLMUnavailable("the model did not return JSON")
+    reply = chat(sensor, system=system_prompt,
+                 messages=[{"role": "user", "content": user_message}],
+                 output_config={"format": json_format(json_schema)})
+    try:
+        return json.loads(answer_text(reply))
+    except ValueError as err:
+        raise LLMUnavailable(f"the reply is not JSON: {str(err)[:120]}") from err
