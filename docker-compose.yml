@@ -42,9 +42,10 @@ services:
     sysctls:
       - net.ipv4.ip_forward=1   # IPv4 packet forwarding (the container can act as a router)
     volumes: 
-      - ./logs:/var/log/suricata # Suricata logs
+      - ./logs/suricata:/var/log/suricata # Suricata logs
       - ./router-state:/var/lib/router-state   # nft counter/set JSON export (read-only info for agents)
       - ./router-blocks:/var/lib/router-blocks # saved blocks, restored at start (NOT firewall.nft)
+      - ./logs/ssh/router:/var/log/router-ssh  # SSH logs of the public sshd (the router as a target)
       - ./keys/router_host_ed25519:/etc/ssh/keys/router_host_ed25519:ro   # SSH host key
       - ./keys/executor_ed25519.pub:/etc/ssh/executor.pub:ro              # the executor's key
     environment:
@@ -67,7 +68,7 @@ services:
       - NET_ADMIN
       - NET_RAW
     volumes:
-      - ./ssh-logs/client1:/var/log/ssh  # SSH logs
+      - ./logs/ssh/client1:/var/log/ssh  # SSH logs
     networks:
       lab-net:
         ipv4_address: 10.10.10.10
@@ -79,7 +80,7 @@ services:
       - NET_ADMIN
       - NET_RAW
     volumes: 
-      - ./ssh-logs/client2:/var/log/ssh   # SSH logs
+      - ./logs/ssh/client2:/var/log/ssh   # SSH logs
     networks:
       lab-net:
         ipv4_address: 10.10.10.20
@@ -119,7 +120,7 @@ services:
     env_file: ./agent/.env
     environment: *agent-env
     volumes:
-      - ./logs:/logs/suricata:ro
+      - ./logs/suricata:/logs/suricata:ro
       - ./router-state:/router-state:ro   # skip blocked IPs (no LLM call for them)
 
   sensor-http:                  # HTTP requests -> LLM
@@ -129,7 +130,7 @@ services:
     env_file: ./agent/.env
     environment: *agent-env
     volumes:
-      - ./logs:/logs/suricata:ro
+      - ./logs/suricata:/logs/suricata:ro
       - ./router-state:/router-state:ro   # skip blocked IPs (no LLM call for them)
 
   sensor-flow:                  # flows per source IP -> LLM
@@ -139,7 +140,7 @@ services:
     env_file: ./agent/.env
     environment: *agent-env
     volumes:
-      - ./logs:/logs/suricata:ro
+      - ./logs/suricata:/logs/suricata:ro
       - ./router-state:/router-state:ro   # skip blocked IPs (no LLM call for them)
 
   sensor-dns:                   # DNS per client -> LLM
@@ -149,7 +150,7 @@ services:
     env_file: ./agent/.env
     environment: *agent-env
     volumes:
-      - ./logs:/logs/suricata:ro
+      - ./logs/suricata:/logs/suricata:ro
       - ./router-state:/router-state:ro   # skip blocked IPs (no LLM call for them)
 
   sensor-ssh-client1:           # sshd log of client1 -> LLM
@@ -163,7 +164,7 @@ services:
       DB_PATH: /data/soc.db       # read-only: "failed_before" across both clients
       DB_READONLY: "1"
     volumes:
-      - ./ssh-logs/client1:/logs/ssh/client1:ro
+      - ./logs/ssh/client1:/logs/ssh/client1:ro
       - ./router-state:/router-state:ro
       - ./data:/data:ro
 
@@ -178,7 +179,22 @@ services:
       DB_PATH: /data/soc.db       # read-only: "failed_before" across both clients
       DB_READONLY: "1"
     volumes:
-      - ./ssh-logs/client2:/logs/ssh/client2:ro
+      - ./logs/ssh/client2:/logs/ssh/client2:ro
+      - ./router-state:/router-state:ro
+      - ./data:/data:ro
+
+  sensor-ssh-router:            # sshd log of the router's public sshd -> LLM
+    <<: *agent
+    container_name: lab-sensor-ssh-router
+    command: ["python", "sensors/auth_sensor.py", "/logs/ssh/router/sshd.log",
+              "--host", "router", "--server-ip", "10.10.20.254"]
+    env_file: ./agent/.env
+    environment:
+      <<: *agent-env
+      DB_PATH: /data/soc.db       # read-only: "failed_before" across all hosts
+      DB_READONLY: "1"
+    volumes:
+      - ./logs/ssh/router:/logs/ssh/router:ro
       - ./router-state:/router-state:ro
       - ./data:/data:ro
 
@@ -210,9 +226,10 @@ services:
       <<: *agent-env
       DB_PATH: /data/soc.db       # the one SQLite database (also used by the WSL executor)
     volumes:
-      - ./logs:/logs/suricata:ro
-      - ./ssh-logs/client1:/logs/ssh/client1:ro
-      - ./ssh-logs/client2:/logs/ssh/client2:ro
+      - ./logs/suricata:/logs/suricata:ro
+      - ./logs/ssh/client1:/logs/ssh/client1:ro
+      - ./logs/ssh/client2:/logs/ssh/client2:ro
+      - ./logs/ssh/router:/logs/ssh/router:ro
       - ./data:/data            # the only writable place: data/soc.db
 
 networks:

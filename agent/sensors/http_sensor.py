@@ -19,7 +19,7 @@ from usage import log_dropped
 
 SENSOR = "http"
 SOURCE = "suricata_http"
-EVE_PATH = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("EVE_PATH", "../logs/eve.json")
+EVE_PATH = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("EVE_PATH", "../logs/suricata/eve.json")
 WINDOW = 60
 MAX_SAMPLES = 10
 

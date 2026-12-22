@@ -1,8 +1,8 @@
 """Read-only tools for the commander / investigator. They only READ logs, never change anything.
 
 Paths come from environment variables, so the same code works on WSL and in a container:
-  EVE_PATH     Suricata eve.json            (default ../logs/eve.json)
-  SSH_LOG_DIR  folder with <host>/sshd.log  (default ../ssh-logs)
+  EVE_PATH     Suricata eve.json            (default ../logs/suricata/eve.json)
+  SSH_LOG_DIR  folder with <host>/sshd.log  (default ../logs/ssh)
 """
 import ipaddress
 import json
@@ -14,8 +14,8 @@ import http_rules
 import network
 from untrusted import clean
 
-EVE_PATH = os.environ.get("EVE_PATH", "../logs/eve.json")
-SSH_LOG_DIR = os.environ.get("SSH_LOG_DIR", "../ssh-logs")
+EVE_PATH = os.environ.get("EVE_PATH", "../logs/suricata/eve.json")
+SSH_LOG_DIR = os.environ.get("SSH_LOG_DIR", "../logs/ssh")
 HOST_NAME = re.compile(r"^[a-z0-9-]{1,32}$")
 TAIL_BYTES = 8 * 1024 * 1024       # only the end of a log is read (eve.json can be huge)
 EVENT_TYPES = ("alert", "http", "dns", "flow", "ssh")

@@ -34,6 +34,7 @@ table inet lab {
     counter port_block_drops {}
     counter quarantine_drops {}
     counter ssh_mgmt_accept  {}
+    counter ssh_public_accept {}
 
     # IPs blocked by the agents or by hand. Every element must have a timeout.
     # "counter" gives every element its own packet/byte counter.
@@ -101,14 +102,19 @@ table inet lab {
         counter name "fwd_other_drop"
     }
 
-    # Traffic TO the router itself: no services from any network, not even ping,
-    # except SSH from the executor on the management network (key only, one forced command).
+    # Traffic TO the router itself: no services from any network, not even ping, except
+    # SSH from the executor on the management network (key only, one forced command) and
+    # the router's own SSH on the public address (a target for attacks, user "router").
     # (Forwarded ports never reach this chain: after DNAT they go through "forward".)
     chain input {
         type filter hook input priority filter; policy drop;
         iifname "lo" accept
+        # Blocked IPs first, before "established": open SSH sessions to the router are cut too
+        ip saddr @blocked counter name "blocked_drops" drop
         ct state established,related accept
         iifname "eth1" ip saddr $EXECUTOR_IP ip daddr 10.10.30.254 tcp dport 22 counter name "ssh_mgmt_accept" accept
+        # The router's own SSH (a target for attacks, user "router", password) on the public address
+        iifname $OUT_IF ip daddr $PUBLIC_IP tcp dport 22 ct state new counter name "ssh_public_accept" accept
         counter name "input_drop"
     }
 }

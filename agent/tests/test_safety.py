@@ -10,6 +10,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from pydantic import ValidationError
+
 import redis
 
 import db
@@ -157,9 +159,13 @@ class DecisionSchemaTest(unittest.TestCase):
                 needs_human=False)
 
     def test_text_cleaned(self):
-        d = Decision(**{**self.BASE, "incident": "a\x1b[2Jb" + "x" * 500, "target_ip": "10.10.20.10"})
+        d = Decision(**{**self.BASE, "incident": "a\x1b[2Jb", "target_ip": "10.10.20.10"})
         self.assertNotIn("\x1b", d.incident)
-        self.assertLessEqual(len(d.incident), 200)
+
+    def test_too_long_text_is_rejected_not_cut(self):
+        for field, limit in (("incident", 200), ("reasoning", 1500)):
+            with self.assertRaises(ValidationError):
+                Decision(**{**self.BASE, field: "x" * (limit + 1)})
 
     def test_target_must_be_an_ip(self):
         for bad in ("10.10.20.10; rm", "nope", "10.10.20"):

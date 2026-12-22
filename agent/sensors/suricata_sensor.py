@@ -15,7 +15,7 @@ from usage import log_dropped
 
 SENSOR = "alerts"
 SOURCE = "suricata_alert"
-EVE_PATH = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("EVE_PATH", "../logs/eve.json")
+EVE_PATH = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("EVE_PATH", "../logs/suricata/eve.json")
 WINDOW = 30
 
 SYSTEM_PROMPT = """You read summarized Suricata IDS alerts and write findings.

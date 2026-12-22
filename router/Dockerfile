@@ -19,6 +19,12 @@ COPY fw_action /usr/local/sbin/fw_action
 RUN chmod 755 /usr/local/sbin/fw_action && chmod 644 /usr/local/sbin/fw_lib.sh \
     && rm -f /etc/ssh/ssh_host_*
 
+# SSH TARGET for attacks (lab only): a normal user, no sudo, no firewall rights (nft needs root)
+RUN useradd -m -s /bin/bash router && echo 'router:router' | chpasswd
+COPY sshd_public_config /etc/ssh/sshd_public_config
+RUN mkdir -p /etc/ssh/public \
+    && ssh-keygen -q -t ed25519 -N "" -C "router-public" -f /etc/ssh/public/ssh_host_ed25519_key
+
 # Determine the protected network (Suricata)
 # The router's public IP is part of what we protect: scans of it should raise alerts too
 RUN sed -i 's|^\(\s*\)HOME_NET: .*|\1HOME_NET: "[10.10.10.0/24,10.10.20.254]"|' /etc/suricata/suricata.yaml

@@ -36,12 +36,12 @@ MAX_EVENTS = 5000           # per batch; more are dropped (and counted)
 FAILED = re.compile(r"Failed (?:password|publickey) for (?:invalid user )?(.*) from (\S+) port (\d+)(?: ssh2)?\s*$")
 ACCEPTED = re.compile(r"Accepted (?:password|publickey) for (.*) from (\S+) port (\d+)(?: ssh2)?\s*$")
 
-SYSTEM_PROMPT = """You read summarized SSH login events from the sshd log of one of our clients and write findings.
+SYSTEM_PROMPT = """You read summarized SSH login events from the sshd log of one of our hosts and write findings.
 
-The only real account is "lab".
+The real accounts are "lab" on the clients and "router" on the router.
 Each group is one (source IP, user) in the last 30 s: failed and accepted logins, plus
 "failed_before" = failed attempts from that IP in the 10 minutes before this batch, on ANY of
-our clients (a password guessed on one client may be used on the other).
+our hosts (a password guessed on one client may be used on the other).
 Several groups can have the same source IP. Judge them together and write one finding per IP.
 
 Ask for each source IP:
@@ -124,7 +124,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     first = next(iter(network.HOSTS))          # defaults: the first host in network.py
     ap.add_argument("log_path", nargs="?",
-                    default=os.environ.get("SSH_LOG", f"../ssh-logs/{first}/sshd.log"))
+                    default=os.environ.get("SSH_LOG", f"../logs/ssh/{first}/sshd.log"))
     ap.add_argument("--host", default=os.environ.get("SSH_HOST", first))
     ap.add_argument("--server-ip", default=os.environ.get("SSH_SERVER_IP", network.HOSTS[first]["ip"]))
     args = ap.parse_args()

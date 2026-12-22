@@ -11,6 +11,7 @@ import datetime
 import ipaddress
 import json
 import os
+import textwrap
 import time
 from collections import Counter, deque
 
@@ -53,7 +54,7 @@ suggested_action are that LLM's opinion (it is told to report rather than stay s
 expect low-severity findings too). The other fields are facts set by code: "source" says where
 a finding comes from: suricata_alert (IDS alerts), suricata_http (web requests),
 suricata_flow (scans, sweeps, connection rates), suricata_dns, ssh (login attacks on one
-client, see "host"); count, dst_port,
+of our hosts: client1, client2 or router, see "host"); count, dst_port,
 first_seen, last_seen, in_iface (router card: eth2 outside, eth0 inside), failed_logins come
 from the grouped data. Each finding has at most one src_ip.
 - spoofed=true: the source address is FAKED (an inside address arriving from outside, for
@@ -282,7 +283,8 @@ def main():
             print(f"DECISION [{decision.risk.upper()}] #{record.get('decision_id', '-')}")
             print(f"     action: {decision.action} {decision.target_ip or ''} ({who}), "
                   f"confidence {decision.confidence:.0%}")
-            print(f"     why: {clean(decision.reasoning, 500)}", flush=True)
+            print(textwrap.fill(decision.reasoning, width=100, initial_indent="     why: ",
+                                subsequent_indent="          "), flush=True)
             if record.get("decision_id"):
                 try:
                     publish("decisions", {"decision_id": record["decision_id"]})

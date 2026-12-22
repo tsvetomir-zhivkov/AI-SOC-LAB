@@ -27,7 +27,7 @@ CONFIG = {
 
 SENSOR = "dns"
 SOURCE = "suricata_dns"
-EVE_PATH = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("EVE_PATH", "../logs/eve.json")
+EVE_PATH = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("EVE_PATH", "../logs/suricata/eve.json")
 WINDOW = 60
 
 SYSTEM_PROMPT = """You read summarized DNS traffic from Suricata and write findings.

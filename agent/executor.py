@@ -21,6 +21,7 @@ Every change goes over SSH to the router (firewall.py). If SSH fails, the action
 "execution_failed" and nothing else happens.
 """
 import os
+import textwrap
 
 from pydantic import ValidationError
 
@@ -116,6 +117,8 @@ def ask_human(record, reason, spot_check=False):
     print(f"\n  >>> APPROVAL NEEDED #{approval_id}: "
           f"{describe(record['action'], record['target'], record['minutes'], record['port'])}\n"
           f"      {record['decision'].get('incident')}\n"
+          + textwrap.fill(record["decision"].get("reasoning") or "-", width=100,
+                          initial_indent="      why: ", subsequent_indent="           ") + "\n"
           f"      python approvals.py approve {approval_id}    or    "
           f"python approvals.py deny {approval_id}\n", flush=True)
 

@@ -77,7 +77,7 @@ Docker gateways 10.10.x.1 exist on each network. The host (WSL) also reaches Red
     every eve event carries in_iface, and the sensors mark such traffic "spoofed".
   - Logs are rotated by logrotate (copytruncate, 100 MB, 3 kept), checked every 10 minutes.
   - It writes eve.json (event types alert, flow, http, dns, ssh, anomaly) to the host folder
-    ./logs.
+    ./logs/suricata.
 - **State export:** a loop writes `nft -j list set inet lab blocked`, `... blocked_ports` and
   `nft -j list counters` every 10 s, atomically, to ./router-state/blocked.json,
   blocked_ports.json and counters.json (read-only info for the agents).
@@ -86,7 +86,7 @@ Docker gateways 10.10.x.1 exist on each network. The host (WSL) also reaches Red
 - Ubuntu with sshd (user "lab") and a tiny HTTP server on port 80.
 - Their default route goes via the router 10.10.10.254. They have no route to the attacker
   network, and outbound traffic is not allowed yet.
-- sshd logs go to ./ssh-logs/client1/sshd.log and ./ssh-logs/client2/sshd.log on the host.
+- sshd logs go to ./logs/ssh/client1/sshd.log and ./logs/ssh/client2/sshd.log on the host.
 
 ### Kali (lab_kali)
 - Attack tools: nmap, hydra, curl, nc. Its default route is via 10.10.20.254, and it has no

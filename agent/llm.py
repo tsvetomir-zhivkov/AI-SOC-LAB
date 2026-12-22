@@ -28,7 +28,7 @@ def make_client(prefix):
     # timeout: a hanging API must not freeze a sensor; max_retries=0: no fast retries
     new_client = OpenAI(base_url=os.environ[f"{prefix}_BASE_URL"],
                         api_key=os.environ.get(f"{prefix}_API_KEY", "not-needed"),
-                        timeout=None, max_retries=0)
+                        timeout=60, max_retries=0)
     return new_client, os.environ[f"{prefix}_MODEL"]
 
 

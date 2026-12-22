@@ -1,0 +1,32 @@
+# Second sshd: the router as a TARGET for SSH attacks (lab only). Public address, port 22,
+# password login for the user "router" only. The executor's sshd (sshd_config) is separate.
+ListenAddress 10.10.20.254
+Port 22
+HostKey /etc/ssh/public/ssh_host_ed25519_key
+PidFile /run/sshd-public.pid
+
+AllowUsers router
+PermitRootLogin no
+AuthenticationMethods password
+PasswordAuthentication yes
+PubkeyAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+UsePAM no
+AuthorizedKeysFile none
+
+DisableForwarding yes
+AllowTcpForwarding no
+AllowStreamLocalForwarding no
+AllowAgentForwarding no
+X11Forwarding no
+PermitTunnel no
+PermitUserEnvironment no
+PermitUserRC no
+
+MaxAuthTries 6
+LoginGraceTime 30
+# A blocked attacker's open session gets no replies: closed after about 45 s
+ClientAliveInterval 15
+ClientAliveCountMax 3
+LogLevel VERBOSE

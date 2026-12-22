@@ -56,6 +56,17 @@ else
     echo "WARNING: SSH keys missing (run scripts/make_keys.sh): no SSH, the executor cannot act." >&2
 fi
 
+# Second sshd: the router as a TARGET (user "router", password), public address only.
+# Its log goes to ./logs/ssh/router (0644 first, so the sensor can read it).
+install -d -m 755 /run/sshd /var/log/router-ssh
+touch /var/log/router-ssh/sshd.log && chmod 0644 /var/log/router-ssh/sshd.log
+if /usr/sbin/sshd -t -f /etc/ssh/sshd_public_config \
+   && /usr/sbin/sshd -f /etc/ssh/sshd_public_config -E /var/log/router-ssh/sshd.log; then
+    echo "SSH target started on 10.10.20.254:22 (user router, password)."
+else
+    echo "WARNING: the public sshd did not start." >&2
+fi
+
 # Export nft set + counters as JSON for the agents (read-only info)
 /usr/local/bin/export_state.sh /var/lib/router-state 10 &
 echo "State export started."

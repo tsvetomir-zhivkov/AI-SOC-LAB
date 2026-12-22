@@ -92,12 +92,13 @@ class Decision(BaseModel):
     @field_validator("incident", mode="before")
     @classmethod
     def _clean_incident(cls, v):
-        return clean(v, 197)                 # also removes terminal escape characters
+        # removes terminal escape characters; never cuts: max_length=200 rejects a longer text
+        return clean(v, len(str(v)))
 
     @field_validator("reasoning", mode="before")
     @classmethod
     def _clean_reasoning(cls, v):
-        return clean(v, 1497)
+        return clean(v, len(str(v)))         # never cuts: max_length=1500 rejects a longer text
 
     @field_validator("target_ip", mode="before")
     @classmethod
