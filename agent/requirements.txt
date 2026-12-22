@@ -1,4 +1,4 @@
-openai
-pydantic
-python-dotenv
-redis
+openai==3.72.0
+pydantic==2.14.4
+python-dotenv==1.2.4
+redis==8.2.1

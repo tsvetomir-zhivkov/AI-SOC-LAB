@@ -1,69 +1,59 @@
 """Data formats shared by all agents (validated with Pydantic)."""
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from untrusted import clean, safe_ip
 
 Severity = Literal["low", "medium", "high", "critical"]
 AttackType = Literal["port_scan", "host_sweep", "brute_force", "web_attack", "recon",
-                     "dns_abuse", "data_transfer", "block_failure", "malware", "benign", "unknown"]
+                     "dns_abuse", "data_transfer", "malware", "benign", "unknown"]
 SuggestedAction = Literal["ignore", "monitor", "block_source_ip", "ask_human"]
 Source = Literal["suricata_alert", "suricata_http", "suricata_flow", "suricata_dns",
-                 "ssh", "firewall"]
+                 "ssh"]
 
+class Finding(BaseModel):
+    """ONE finding format for every sensor, the "findings" stream and the commander.
 
-class TriageFinding(BaseModel):
-    """What an LLM sensor returns for one activity (this was the old Finding model)."""
+    The LLM fills only the first block (see ai_sensor.AI_FIELDS); the sensor's code sets
+    the second block afterwards with model_copy(update=...), always overwriting.
+    Text is cleaned and clipped instead of rejected; an invalid IP rejects the finding.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    # filled by the AI
     title: str = Field(max_length=150)
     attack_type: AttackType
     severity: Severity
     confidence: float = Field(ge=0, le=1)
-    source_ips: list[str]
-    target_ips: list[str]
-    evidence: str = Field(max_length=600)
-    suggested_action: SuggestedAction
-
-
-class TriageResult(BaseModel):
-    """The LLM's answer: a few findings for one batch."""
-    findings: list[TriageFinding]
-
-
-class Finding(BaseModel):
-    """The common format every sensor publishes to the "findings" Redis stream.
-
-    Text fields are cleaned and clipped instead of rejected: a long attacker-made URL
-    should still produce a finding, just a shortened one.
-    """
-    model_config = ConfigDict(extra="forbid")
-
-    source: Source
-    sensor: str = Field(max_length=40)                 # which program sent it
-    time: str = Field(max_length=40)                   # when the finding was made
-    severity: Severity
-    title: str = Field(max_length=153)
     src_ip: str | None = None
     dst_ip: str | None = None
+    evidence: str = Field(max_length=500)
+    suggested_action: SuggestedAction
+    # filled by the sensor's code, never by the AI
+    source: Source | None = None
+    sensor: str | None = Field(default=None, max_length=40)
+    time: str | None = Field(default=None, max_length=40)
+    count: int | None = Field(default=None, ge=0)
     dst_port: int | None = Field(default=None, ge=0, le=65535)
-    count: int = Field(default=1, ge=0)
+    host: str | None = Field(default=None, pattern=r"^[a-z0-9-]{1,32}$")     # ssh: client1/client2
     first_seen: str | None = Field(default=None, max_length=43)
     last_seen: str | None = Field(default=None, max_length=43)
-    evidence: str = Field(max_length=503)              # 500 + "..."
-    host: str | None = Field(default=None, pattern=r"^[a-z0-9-]{1,32}$")   # ssh: client1/client2
-    attack_type: AttackType = "unknown"
-    confidence: float = Field(default=0.8, ge=0, le=1)
-    suggested_action: SuggestedAction = "monitor"
+    in_iface: str | None = Field(default=None, pattern=r"^[a-z0-9.,-]{1,40}$")  # router card(s) Suricata saw it on
+    spoofed: bool | None = None            # an inside source address seen on the outside card = faked
+    currently_blocked: bool | None = None  # the source is in the router's block list right now
+    failed_logins: int | None = Field(default=None, ge=0)                     # ssh: failed logins
+    made_without_ai: bool | None = None    # True = written by simple code rules (LLM limit or error)
 
     @field_validator("title", mode="before")
     @classmethod
     def _clip_title(cls, v):
-        return clean(v, 150)
+        return clean(v, 147)                 # 147 + "..." = 150
 
     @field_validator("evidence", mode="before")
     @classmethod
     def _clip_evidence(cls, v):
-        return clean(v, 500)
+        return clean(v, 497)                 # 497 + "..." = 500
 
     @field_validator("first_seen", "last_seen", mode="before")
     @classmethod
@@ -81,12 +71,46 @@ class Finding(BaseModel):
         return ip
 
 
+class FindingList(BaseModel):
+    """The AI's whole answer for one batch."""
+    findings: list[Finding]
+
+
 class Decision(BaseModel):
+    """The commander's answer. Text is cleaned like a Finding's; target_ip must be a real IP.
+    The executor validates decisions loaded from the database with this model again."""
     incident: str = Field(max_length=200)
     risk: Literal["low", "medium", "high", "critical"]
     confidence: float = Field(ge=0, le=1)
     reasoning: str = Field(max_length=1500)
-    action: Literal["none", "monitor", "block_ip", "isolate_host"]
+    action: Literal["none", "monitor", "block_ip", "block_port", "isolate_host", "quarantine_network"]
     target_ip: str | None = None
+    port: int | None = Field(default=None, ge=1, le=65535)   # only for block_port
     duration_minutes: int = Field(default=60, ge=0, le=1440)
     needs_human: bool
+
+    @field_validator("incident", mode="before")
+    @classmethod
+    def _clean_incident(cls, v):
+        return clean(v, 197)                 # also removes terminal escape characters
+
+    @field_validator("reasoning", mode="before")
+    @classmethod
+    def _clean_reasoning(cls, v):
+        return clean(v, 1497)
+
+    @field_validator("target_ip", mode="before")
+    @classmethod
+    def _valid_target(cls, v):
+        if v is None or v == "":
+            return None
+        ip = safe_ip(v)
+        if ip is None:
+            raise ValueError("target_ip is not a valid IP address")
+        return ip
+
+    @model_validator(mode="after")
+    def _block_port_needs_ip_and_port(self):
+        if self.action == "block_port" and (self.target_ip is None or self.port is None):
+            raise ValueError("block_port needs target_ip and port")
+        return self

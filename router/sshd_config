@@ -1,0 +1,33 @@
+# sshd on the router: ONLY for the executor, ONLY on the management address, ONLY with its key,
+# and that key can ONLY run /usr/local/sbin/fw_action (forced command, see start.sh).
+# start.sh adds:  -o AllowUsers=root@<EXECUTOR_IP>
+ListenAddress 10.10.30.254
+Port 22
+HostKey /etc/ssh/keys/router_host_ed25519
+
+PermitRootLogin forced-commands-only
+AuthenticationMethods publickey
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+UsePAM no
+AuthorizedKeysFile /etc/ssh/authorized/%u
+StrictModes yes
+
+DisableForwarding yes
+AllowTcpForwarding no
+AllowStreamLocalForwarding no
+AllowAgentForwarding no
+X11Forwarding no
+PermitTunnel no
+PermitTTY no
+PermitUserEnvironment no
+PermitUserRC no
+Subsystem sftp /bin/false
+
+MaxAuthTries 2
+MaxSessions 2
+LoginGraceTime 15
+ClientAliveInterval 30
+LogLevel VERBOSE

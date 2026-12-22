@@ -8,7 +8,7 @@ import sys
 import time
 
 PATH = os.environ.get("HEARTBEAT_FILE", "/tmp/heartbeat")
-MAX_AGE = int(os.environ.get("HEARTBEAT_MAX_AGE", "180"))   # an LLM call may take a while
+MAX_AGE = int(os.environ.get("HEARTBEAT_MAX_AGE", "300"))   # longer than the slowest LLM step (60 s x 3)
 _last = 0.0
 
 

@@ -24,6 +24,7 @@ write_json() {
 
 while true; do
     write_json blocked.json  nft -j list set inet lab blocked
+    write_json blocked_ports.json nft -j list set inet lab blocked_ports
     write_json counters.json nft -j list counters table inet lab
     sleep "$INTERVAL"
 done

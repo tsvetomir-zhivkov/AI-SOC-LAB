@@ -1,23 +1,17 @@
-import datetime 
-import json
-import os
+"""Lessons from the human analyst (table "lessons" in the database).
+
+Usage:  python memory.py add <lesson>     |     python memory.py list
+"""
 import sys
 
-MEMORY_FILE = os.environ.get("MEMORY_FILE", "memory.jsonl")
+import db
 
 def add(lesson):
-    record = {"time": datetime.datetime.now().isoformat(timespec="seconds"),
-            "lesson": lesson.strip()[:300]}
-    
-    with open(MEMORY_FILE, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record)+"\n")
+    db.add_lesson(lesson.strip()[:300], source="human")
 
 
 def recent(n=20):
-    if not os.path.exists(MEMORY_FILE):
-        return []
-    with open(MEMORY_FILE, encoding="utf-8") as f:
-        return [json.loads(line)["lesson"] for line in f if line.strip()][-n:]
+    return db.recent_lessons(n)
 
 
 if __name__ == "__main__":

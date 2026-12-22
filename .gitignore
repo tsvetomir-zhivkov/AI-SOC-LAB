@@ -1,3 +1,6 @@
 logs
 ssh-logs
 router-state
+data/
+keys/
+router-blocks/

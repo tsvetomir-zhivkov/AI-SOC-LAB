@@ -1,4 +1,4 @@
-"""Unit tests for the sensors' rules. No Redis, no LLM, no Docker needed.
+"""Unit tests for the sensors' grouping code and helpers. No Redis, no LLM, no Docker needed.
 
 Usage (from the agent folder):  python -m unittest tests.test_sensors -v
 """
@@ -7,15 +7,18 @@ import os
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import http_rules
-from auth_sensor import parse_line
-from dns_sensor import entropy, name_reasons, parse as dns_parse
+import tools
+from sensors.auth_sensor import group_logins, parse_line
+from sensors.dns_sensor import entropy, group_dns, name_reasons, parse as dns_parse
 from eve_reader import follow
-from firewall_check import leak_from_event, parse_blocked
-from flow_sensor import FlowTracker
+from sensors.flow_sensor import group_flows
+from sensors.http_sensor import group_http
 from schemas import Finding
 from untrusted import clean, wrap
+from windows import Window
 
 
 class UntrustedTest(unittest.TestCase):
@@ -30,12 +33,12 @@ class UntrustedTest(unittest.TestCase):
 
 class FindingTest(unittest.TestCase):
     def base(self, **kw):
-        return dict(source="ssh", sensor="t", time="now", severity="high", title="t",
-                    evidence="e", **kw)
+        return dict(title="t", attack_type="brute_force", severity="high", confidence=0.9,
+                    evidence="e", suggested_action="monitor", **kw)
 
     def test_evidence_clipped_to_500(self):
         f = Finding(**{**self.base(), "evidence": "y" * 900})
-        self.assertLessEqual(len(f.evidence), 503)
+        self.assertLessEqual(len(f.evidence), 500)
 
     def test_bad_ip_rejected(self):
         with self.assertRaises(Exception):
@@ -73,22 +76,46 @@ class DnsTest(unittest.TestCase):
 
 
 class FlowTest(unittest.TestCase):
-    def test_port_scan_once(self):
-        t = FlowTracker()
-        now = time.time()
-        for port in range(2000, 2050):
-            t.add({"src_ip": "10.10.20.10", "dest_ip": "10.10.20.254", "dest_port": port,
-                   "flow": {"bytes_toserver": 60}}, now)
-        kinds = [f["attack_type"] for f in t.check(now)]
-        self.assertEqual(kinds, ["port_scan"])
-        self.assertEqual(t.check(now + 1), [])                    # cooldown: not twice
+    def test_port_scan_facts(self):
+        events = [{"src_ip": "10.10.20.10", "dest_ip": "10.10.20.254", "dest_port": port, "proto": "TCP",
+                   "flow": {"bytes_toserver": 60, "pkts_toclient": 0,
+                            "start": "2026-12-21T10:00:00.000000+0000",
+                            "end": "2026-12-21T10:00:30.000000+0000"}} for port in range(2000, 2050)]
+        [g] = group_flows(events)
+        self.assertEqual((g["src_ip"], g["distinct_dst_ports"], g["dst_port_range"]), ("10.10.20.10", 50, "2000-2049"))
+        self.assertEqual((g["unanswered_connections"], g["dst_ip"], g["dst_port"]), (50, "10.10.20.254", None))
+        self.assertEqual(g["time_span_s"], 30.0)
 
-    def test_below_threshold(self):
-        t = FlowTracker()
+    def test_one_group_per_source(self):
+        events = [{"src_ip": ip, "dest_ip": "10.10.20.254", "dest_port": 2201} for ip in
+                  ("10.10.20.10", "10.10.20.11", "10.10.20.10", "bad ip")]
+        self.assertEqual(sorted(g["src_ip"] for g in group_flows(events)), ["10.10.20.10", "10.10.20.11"])
+
+
+class GroupingTest(unittest.TestCase):
+    def test_ssh_failed_before(self):
+        history = Window(600)
         now = time.time()
-        for port in (2201, 2202):
-            t.add({"src_ip": "10.10.20.10", "dest_ip": "10.10.20.254", "dest_port": port}, now)
-        self.assertEqual(t.check(now), [])
+        for i in range(8):
+            history.add("10.10.20.10", now - 100 + i, now - 100 + i)
+        groups = group_logins([(now, "accepted", "lab", "10.10.20.10")], history, "client1", "10.10.10.10")
+        self.assertEqual((groups[0]["accepted"], groups[0]["failed_before"], groups[0]["host"]), (1, 8, "client1"))
+
+    def test_http_most_suspicious_first(self):
+        events = [{"src_ip": "10.10.20.10", "dest_ip": "10.10.10.10", "dest_port": 80,
+                   "http": {"url": url, "http_method": "GET", "status": 404, "http_user_agent": "Nikto"}}
+                  for url in ["/a", "/b", "/../../etc/passwd"]]
+        [g] = group_http(events)
+        self.assertEqual((g["requests"], g["not_found_404"]), (3, 3))
+        self.assertIn("path_traversal", g["most_suspicious"][0]["reasons"])
+
+    def test_dns_names(self):
+        events = [{"src_ip": "10.10.10.10", "dest_ip": "10.10.10.254",
+                   "dns": {"type": "request", "queries": [{"rrname": n}]}}
+                  for n in ("www.example.com", "x7f9q2kz8w1m4n6b3v5c0lpj.evil.test")]
+        [g] = group_dns(events)
+        self.assertEqual((g["queries"], g["distinct_names"]), (2, 2))
+        self.assertTrue(g["names"][0]["notes"])                     # the odd name comes first
 
 
 class SshTest(unittest.TestCase):
@@ -104,24 +131,25 @@ class SshTest(unittest.TestCase):
         self.assertEqual(parse_line(line)[2], "10.10.20.10")       # the real one, at the end
 
 
-class FirewallCheckTest(unittest.TestCase):
-    DATA = {"nftables": [{"metainfo": {}}, {"set": {"name": "blocked", "elem": [
-        {"elem": {"val": "10.10.20.10", "timeout": 120, "expires": 100,
-                  "counter": {"packets": 7, "bytes": 420}}}]}}]}
-
-    def test_parse_blocked(self):
-        b = parse_blocked(self.DATA, 1000.0)
-        self.assertEqual(b, {"10.10.20.10": {"packets": 7, "since": 980.0}})
-
-    def test_leak(self):
-        blocks = {"10.10.20.10": {"since": 0.0}}
-        flow = {"event_type": "flow", "src_ip": "10.10.20.10", "dest_ip": "10.10.10.10",
-                "flow": {"end": "2026-12-21T10:00:00.000000+0000", "pkts_toclient": 3}}
-        self.assertIsNotNone(leak_from_event(flow, blocks))
-        outside = {**flow, "dest_ip": "10.10.20.254"}              # dropped at the router: fine
-        self.assertIsNone(leak_from_event(outside, blocks))
-        no_reply = {**flow, "flow": {**flow["flow"], "pkts_toclient": 0}}
-        self.assertIsNone(leak_from_event(no_reply, blocks))
+class RecentEventsTest(unittest.TestCase):
+    def test_event_type_and_suspicious_only(self):
+        ip = "10.10.20.10"
+        events = [{"event_type": "flow", "src_ip": ip, "dest_ip": "10.10.10.10", "flow": {}},
+                  {"event_type": "http", "src_ip": ip, "dest_ip": "10.10.10.10",
+                   "http": {"http_method": "GET", "url": "/index.html"}},
+                  {"event_type": "http", "src_ip": ip, "dest_ip": "10.10.10.10",
+                   "http": {"http_method": "GET", "url": "/../../etc/passwd"}}]
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            f.write("\n".join(json.dumps(e) for e in events) + "\n")
+        self.addCleanup(os.remove, f.name)
+        with mock.patch.object(tools, "EVE_PATH", f.name):
+            self.assertEqual(len(tools.recent_events(ip)), 3)                       # as today
+            self.assertEqual([e["type"] for e in tools.recent_events(ip, event_type="http")],
+                             ["http", "http"])
+            [e] = tools.recent_events(ip, suspicious_only=True)
+            self.assertIn("path_traversal", e["reasons"])
+            with self.assertRaises(ValueError):
+                tools.recent_events(ip, event_type="dns", suspicious_only=True)
 
 
 class FollowTest(unittest.TestCase):

@@ -1,0 +1,59 @@
+#!/bin/bash
+# The ONLY program the executor's SSH key can run on the router (forced command in
+# /etc/ssh/authorized/root). The executor's request arrives in $SSH_ORIGINAL_COMMAND.
+# Every value is checked again here; anything else is refused. No shell, no other command.
+#
+#   block_ip <ip> <minutes>          isolate_host <ip> <minutes>      unblock_ip <ip>
+#   block_port <ip> <port> <minutes> unblock_port <ip> <port>
+#   quarantine <network>             unquarantine                     list
+set -u
+# shellcheck source=fw_lib.sh
+source "$(dirname "$(readlink -f "$0")")/fw_lib.sh"
+
+refuse() { echo "refused: $*" >&2; exit 1; }
+
+request="${SSH_ORIGINAL_COMMAND-}"
+# A command name, then values made of digits, dots and one slash, separated by single spaces
+[[ "$request" =~ ^[a-z_]{1,20}(\ [0-9./]{1,18}){0,3}$ ]] || refuse "not a valid request"
+read -r -a a <<< "$request"
+load_nets || refuse "cannot read the router's networks"
+
+changed=1
+case "${a[0]}:${#a[@]}" in
+    block_ip:3)
+        outside_ip "${a[1]}" || refuse "block_ip only for the attacker network $OUT_CIDR"
+        valid_minutes "${a[2]}" || refuse "minutes must be $MIN_MINUTES to $MAX_MINUTES"
+        nft add element inet lab blocked "{ ${a[1]} timeout ${a[2]}m }" ;;
+    isolate_host:3)
+        inside_host "${a[1]}" || refuse "isolate_host only for a host of $IN_CIDR"
+        valid_minutes "${a[2]}" || refuse "minutes must be $MIN_MINUTES to $MAX_MINUTES"
+        nft add element inet lab blocked "{ ${a[1]} timeout ${a[2]}m }" ;;
+    unblock_ip:2)
+        outside_ip "${a[1]}" || inside_host "${a[1]}" || refuse "not a blockable address"
+        nft delete element inet lab blocked "{ ${a[1]} }" ;;
+    block_port:4)
+        outside_ip "${a[1]}" || refuse "block_port only for the attacker network $OUT_CIDR"
+        valid_port "${a[2]}" || refuse "port must be 1 to 65535"
+        valid_minutes "${a[3]}" || refuse "minutes must be $MIN_MINUTES to $MAX_MINUTES"
+        nft add element inet lab blocked_ports "{ ${a[1]} . ${a[2]} timeout ${a[3]}m }" ;;
+    unblock_port:3)
+        outside_ip "${a[1]}" || refuse "not a blockable address"
+        valid_port "${a[2]}" || refuse "port must be 1 to 65535"
+        nft delete element inet lab blocked_ports "{ ${a[1]} . ${a[2]} }" ;;
+    quarantine:2)
+        inside_net "${a[1]}" || refuse "quarantine only for the private network $IN_CIDR"
+        nft add element inet lab quarantine "{ ${a[1]} }" ;;
+    unquarantine:1)
+        nft flush set inet lab quarantine ;;
+    list:1)
+        changed=0
+        nft list set inet lab blocked && nft list set inet lab blocked_ports \
+            && nft list set inet lab quarantine ;;
+    *)
+        refuse "unknown request" ;;
+esac
+status=$?
+if (( changed )) && (( status == 0 )); then
+    save_state || echo "WARNING: the change is active, but the blocks could not be saved" >&2
+fi
+exit "$status"

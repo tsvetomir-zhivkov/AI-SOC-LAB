@@ -1,7 +1,7 @@
-"""Rules for suspicious HTTP requests (no LLM). Used by http_sensor.py.
+"""Pattern hints for HTTP requests (no LLM). Used by http_sensor.py.
 
-Every rule returns a short reason name. Only requests with at least one reason are
-looked at further; everything else is ignored, so the LLM sees very little.
+Every rule returns a short reason name. The sensor uses them only to SORT requests (most
+suspicious first) and shows them to the LLM as facts; they decide nothing.
 """
 import re
 from urllib.parse import unquote_plus
@@ -46,9 +46,3 @@ def flag(event):
         reasons.append("scanner_user_agent")
     return reasons
 
-
-def severity(reasons):
-    """Severity for a rule-only finding (used when the LLM is not available)."""
-    if {"sql_injection", "path_traversal", "xss"} & set(reasons):
-        return "high"
-    return "medium"

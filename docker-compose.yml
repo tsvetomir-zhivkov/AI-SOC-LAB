@@ -18,8 +18,12 @@ x-agent: &agent
   networks:
     - mgmt-net
 
-# Environment for every agent. API keys come ONLY from env_file (agent/.env),
-# and only the LLM services get that file.
+# The executor's fixed address on mgmt-net: the ONLY address the router accepts SSH from.
+# Used twice below (executor ipv4_address, router EXECUTOR_IP).
+x-executor-ip: &executor_ip 10.10.30.5
+
+# Environment for every agent. API keys and the shared LLM limits (LLM_MAX_PER_MINUTE,
+# LLM_MAX_PER_DAY, ...) come ONLY from env_file (agent/.env); every agent gets that file.
 x-agent-env: &agent-env
   REDIS_URL: redis://10.10.30.2:6379/0
   EVE_PATH: /logs/suricata/eve.json
@@ -40,6 +44,11 @@ services:
     volumes: 
       - ./logs:/var/log/suricata # Suricata logs
       - ./router-state:/var/lib/router-state   # nft counter/set JSON export (read-only info for agents)
+      - ./router-blocks:/var/lib/router-blocks # saved blocks, restored at start (NOT firewall.nft)
+      - ./keys/router_host_ed25519:/etc/ssh/keys/router_host_ed25519:ro   # SSH host key
+      - ./keys/executor_ed25519.pub:/etc/ssh/executor.pub:ro              # the executor's key
+    environment:
+      EXECUTOR_IP: *executor_ip   # SSH (forced command) only from this address
     networks:  # Connect the machine (router) to both networks
       attacker-net:
         interface_name: eth2
@@ -106,65 +115,91 @@ services:
   sensor-alerts:                # Suricata alerts -> LLM triage
     <<: *agent
     container_name: lab-sensor-alerts
-    command: ["python", "suricata_agent.py"]
+    command: ["python", "sensors/suricata_sensor.py"]
     env_file: ./agent/.env
     environment: *agent-env
     volumes:
       - ./logs:/logs/suricata:ro
+      - ./router-state:/router-state:ro   # skip blocked IPs (no LLM call for them)
 
-  sensor-http:                  # HTTP rules, LLM only for flagged requests
+  sensor-http:                  # HTTP requests -> LLM
     <<: *agent
     container_name: lab-sensor-http
-    command: ["python", "http_sensor.py"]
+    command: ["python", "sensors/http_sensor.py"]
     env_file: ./agent/.env
     environment: *agent-env
     volumes:
       - ./logs:/logs/suricata:ro
+      - ./router-state:/router-state:ro   # skip blocked IPs (no LLM call for them)
 
-  sensor-flow:                  # rules only: scans, sweeps, rates, bytes
+  sensor-flow:                  # flows per source IP -> LLM
     <<: *agent
     container_name: lab-sensor-flow
-    command: ["python", "flow_sensor.py"]
+    command: ["python", "sensors/flow_sensor.py"]
+    env_file: ./agent/.env
     environment: *agent-env
     volumes:
       - ./logs:/logs/suricata:ro
+      - ./router-state:/router-state:ro   # skip blocked IPs (no LLM call for them)
 
-  sensor-dns:                   # rules only: odd names, NXDOMAIN, query rate
+  sensor-dns:                   # DNS per client -> LLM
     <<: *agent
     container_name: lab-sensor-dns
-    command: ["python", "dns_sensor.py"]
+    command: ["python", "sensors/dns_sensor.py"]
+    env_file: ./agent/.env
     environment: *agent-env
     volumes:
       - ./logs:/logs/suricata:ro
+      - ./router-state:/router-state:ro   # skip blocked IPs (no LLM call for them)
 
-  sensor-ssh-client1:           # rules only: sshd log of client1
+  sensor-ssh-client1:           # sshd log of client1 -> LLM
     <<: *agent
     container_name: lab-sensor-ssh-client1
-    command: ["python", "auth_sensor.py", "/logs/ssh/client1/sshd.log",
+    command: ["python", "sensors/auth_sensor.py", "/logs/ssh/client1/sshd.log",
               "--host", "client1", "--server-ip", "10.10.10.10"]
-    environment: *agent-env
+    env_file: ./agent/.env
+    environment:
+      <<: *agent-env
+      DB_PATH: /data/soc.db       # read-only: "failed_before" across both clients
+      DB_READONLY: "1"
     volumes:
       - ./ssh-logs/client1:/logs/ssh/client1:ro
+      - ./router-state:/router-state:ro
+      - ./data:/data:ro
 
-  sensor-ssh-client2:           # rules only: sshd log of client2
+  sensor-ssh-client2:           # sshd log of client2 -> LLM
     <<: *agent
     container_name: lab-sensor-ssh-client2
-    command: ["python", "auth_sensor.py", "/logs/ssh/client2/sshd.log",
+    command: ["python", "sensors/auth_sensor.py", "/logs/ssh/client2/sshd.log",
               "--host", "client2", "--server-ip", "10.10.10.20"]
-    environment: *agent-env
+    env_file: ./agent/.env
+    environment:
+      <<: *agent-env
+      DB_PATH: /data/soc.db       # read-only: "failed_before" across both clients
+      DB_READONLY: "1"
     volumes:
-      - ./ssh-logs/client2:/logs/ssh/client2:ro
-
-  firewall-check:               # rules only: do the router's blocks work?
-    <<: *agent
-    container_name: lab-firewall-check
-    command: ["python", "firewall_check.py"]
-    environment: *agent-env
-    volumes:
-      - ./logs:/logs/suricata:ro
-      - ./ssh-logs/client1:/logs/ssh/client1:ro
       - ./ssh-logs/client2:/logs/ssh/client2:ro
       - ./router-state:/router-state:ro
+      - ./data:/data:ro
+
+  executor:                     # decisions -> hard limits, trust -> router firewall over SSH
+    <<: *agent                  # same image: non-root, read-only, no capabilities
+    container_name: lab-executor
+    command: ["python", "executor.py"]
+    environment:                # NO env_file: no LLM keys here
+      REDIS_URL: redis://10.10.30.2:6379/0
+      DB_PATH: /data/soc.db
+      ROUTER_SSH_KEY: /keys/executor_ed25519
+      ROUTER_KNOWN_HOSTS: /keys/known_hosts
+      EXECUTOR_DRY_RUN: "0"     # 1 = print the SSH commands, change nothing
+      APPROVAL_TIMEOUT_MINUTES: "30"   # unanswered approval requests expire after this
+    volumes:
+      - ./data:/data                                          # the SOC database (read-write)
+      - ./keys/executor_ed25519:/keys/executor_ed25519:ro     # SSH key for the router
+      - ./keys/known_hosts:/keys/known_hosts:ro               # the router's pinned host key
+    networks:
+      mgmt-net:
+        ipv4_address: *executor_ip
 
   commander:                    # agent loop with read-only tools -> "decisions" stream
     <<: *agent
@@ -173,13 +208,12 @@ services:
     env_file: ./agent/.env
     environment:
       <<: *agent-env
-      DECISIONS_FILE: /data/decisions.jsonl
-      MEMORY_FILE: /data/memory.jsonl
+      DB_PATH: /data/soc.db       # the one SQLite database (also used by the WSL executor)
     volumes:
       - ./logs:/logs/suricata:ro
       - ./ssh-logs/client1:/logs/ssh/client1:ro
       - ./ssh-logs/client2:/logs/ssh/client2:ro
-      - commander-data:/data    # the only writable place: decisions + lessons
+      - ./data:/data            # the only writable place: data/soc.db
 
 networks:
   attacker-net:
@@ -200,6 +234,4 @@ networks:
     ipam:
       config:
         - subnet: 10.10.30.0/24
-
-volumes:
-  commander-data:
+          ip_range: 10.10.30.128/25   # automatic addresses only here: .2 (Redis) and .5 (executor) stay free
