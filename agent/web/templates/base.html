@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOC lab: {{ page }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+<nav>
+  <a href="{{ url_for('approvals_page') }}" {% if page == 'approvals' %}class="here"{% endif %}>Approvals (<span id="waiting-count">{{ waiting_count }}</span>)</a> |
+  <a href="{{ url_for('sensors_page') }}" {% if page == 'sensors' %}class="here"{% endif %}>Sensors</a> |
+  <a href="{{ url_for('commander_page') }}" {% if page == 'commander' %}class="here"{% endif %}>Commander</a> |
+  <a href="{{ url_for('executor_page') }}" {% if page == 'executor' %}class="here"{% endif %}>Executor</a>
+  <span id="refresh-status"></span>
+</nav>
+{% if message %}<p class="message">{{ message }}</p>{% endif %}
+{% block content %}{% endblock %}
+</body>
+</html>

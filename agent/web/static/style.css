@@ -1,0 +1,29 @@
+body { font-family: sans-serif; font-size: 14px; margin: 1em; color: #222; }
+nav { padding: .5em 0; border-bottom: 1px solid #ccc; margin-bottom: 1em; }
+nav a { color: #036; }
+nav a.here { font-weight: bold; text-decoration: none; }
+#refresh-status { color: #a00; margin-left: 1em; }
+h2 { font-size: 16px; margin: 1.2em 0 .4em; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #ddd; padding: 4px 6px; text-align: left; vertical-align: top; }
+th { background: #f3f3f3; }
+td.text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 40em; }
+td ul { margin: 0; padding-left: 1.2em; }
+.message { background: #eef4ff; border: 1px solid #9bd; padding: .5em; white-space: pre-wrap; }
+.hint { color: #555; }
+.filter { margin-bottom: .5em; }
+.buttons form { display: inline; }
+button { cursor: pointer; padding: 3px 10px; }
+button.approve { background: #dfd; border: 1px solid #6a6; }
+button.deny { background: #fdd; border: 1px solid #a66; }
+button:disabled { opacity: .5; cursor: wait; }
+.sev, .status { padding: 1px 6px; border-radius: 3px; }
+.sev-low { background: #e8f0e8; }
+.sev-medium { background: #fff3c4; }
+.sev-high { background: #ffd2a8; }
+.sev-critical { background: #f88; color: #000; font-weight: bold; }
+.sev-unknown { background: #eee; }
+.status-executed, .status-approved { background: #dfd; }
+.status-denied, .status-execution_failed { background: #fdd; }
+.status-expired, .status-unknown { background: #eee; }
+.status-executing { background: #fff3c4; }

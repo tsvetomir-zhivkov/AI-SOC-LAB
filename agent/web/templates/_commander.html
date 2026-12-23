@@ -1,0 +1,28 @@
+<div id="live" data-part="{{ url_for('part', name='commander') }}">
+<h2>Last 50 decisions</h2>
+{% if decisions %}
+<table>
+<tr><th>Time</th><th>Incident</th><th>Risk</th><th>Action</th><th>Target</th><th>Minutes</th><th>Confidence</th><th>Needs human</th><th>Reasoning</th><th>Findings</th></tr>
+{% for d in decisions %}
+<tr>
+  <td><time datetime="{{ d.created_at }}">{{ d.created_at }}</time></td>
+  <td class="text">{{ d.incident }}</td>
+  <td><span class="sev {{ severity_class(d.risk) }}">{{ d.risk }}</span></td>
+  <td>{{ d.action }}</td>
+  <td>{{ d.target_ip or "-" }}{% if d.port is not none %} port {{ d.port }}{% endif %}</td>
+  <td>{{ d.duration_minutes if d.duration_minutes is not none else "-" }}</td>
+  <td>{{ d.confidence }}</td>
+  <td>{{ "yes" if d.needs_human else "no" }}</td>
+  <td class="text">{{ d.reasoning }}</td>
+  <td class="text">
+    {% if d.findings %}<ul>{% for f in d.findings %}
+      <li><span class="sev {{ severity_class(f.severity) }}">{{ f.severity }}</span> {{ f.sensor }}: {{ f.title }} ({{ f.src_ip or "-" }})</li>
+    {% endfor %}</ul>{% else %}none{% endif %}
+  </td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p>No decisions to show.</p>
+{% endif %}
+</div>

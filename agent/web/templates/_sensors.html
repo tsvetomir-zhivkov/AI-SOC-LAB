@@ -1,0 +1,31 @@
+<div id="live" data-part="{{ url_for('part', name='sensors') }}">
+<form method="get" action="{{ url_for('sensors_page') }}" class="filter">
+  <label>Sensor
+    <select name="sensor">
+      <option value="">all</option>
+      {% for s in sensors %}<option value="{{ s }}" {% if s == sensor %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+  <button>Show</button>
+</form>
+<h2>Last 50 findings{% if sensor %} of {{ sensor }}{% endif %}</h2>
+{% if findings %}
+<table>
+<tr><th>Time</th><th>Sensor</th><th>Severity</th><th>Title</th><th>Source IP</th><th>Target</th><th>Count</th><th>Evidence</th></tr>
+{% for f in findings %}
+<tr>
+  <td><time datetime="{{ f.received_at }}">{{ f.received_at }}</time></td>
+  <td>{{ f.sensor }}</td>
+  <td><span class="sev {{ severity_class(f.severity) }}">{{ f.severity }}</span></td>
+  <td class="text">{{ f.title }}</td>
+  <td>{{ f.src_ip or "-" }}</td>
+  <td>{{ f.dst_ip or f.host or "-" }}{% if f.dst_port is not none %}:{{ f.dst_port }}{% endif %}</td>
+  <td>{{ f.count if f.count is not none else "-" }}</td>
+  <td class="text">{{ f.evidence or "" }}</td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p>No findings to show.</p>
+{% endif %}
+</div>

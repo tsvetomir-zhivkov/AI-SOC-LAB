@@ -1,0 +1,6 @@
+Flask==3.1.3
+# The next three are only here because approvals.py imports the executor's modules
+# (executor -> redis_bus, schemas, firewall). Same versions as agent/requirements.txt.
+pydantic==2.14.4
+python-dotenv==1.2.4
+redis==8.2.1

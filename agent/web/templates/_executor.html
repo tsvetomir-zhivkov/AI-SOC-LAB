@@ -1,0 +1,42 @@
+<div id="live" data-part="{{ url_for('part', name='executor') }}">
+<h2>Last 50 events</h2>
+{% if actions %}
+<table>
+<tr><th>Time</th><th>Event</th><th>Action</th><th>Target</th><th>Request</th><th>Details</th></tr>
+{% for a in actions %}
+<tr>
+  <td><time datetime="{{ a.created_at }}">{{ a.created_at }}</time></td>
+  <td>{{ a.event }}</td>
+  <td>{{ a.action or "-" }}</td>
+  <td>{{ a.target or "-" }}</td>
+  <td>{{ ("#" ~ a.approval_id) if a.approval_id is not none else "-" }}</td>
+  <td class="text">{{ a.details }}</td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p>No events to show.</p>
+{% endif %}
+
+<h2>Automatic actions (last 50)</h2>
+<p class="hint">The status is what the database knows. It does not show what the router blocks right now.</p>
+{% if auto_actions %}
+<table>
+<tr><th>Time</th><th>Action</th><th>Target</th><th>Port</th><th>Minutes</th><th>Category</th><th>Status</th><th>Ends</th></tr>
+{% for a in auto_actions %}
+<tr>
+  <td><time datetime="{{ a.created_at }}">{{ a.created_at }}</time></td>
+  <td>{{ a.action }}</td>
+  <td>{{ a.target }}</td>
+  <td>{{ a.port if a.port is not none else "-" }}</td>
+  <td>{{ a.minutes }}</td>
+  <td>{{ a.category }}</td>
+  <td>{{ a.status }}</td>
+  <td><time datetime="{{ a.expires_at }}">{{ a.expires_at }}</time></td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p>No automatic actions to show.</p>
+{% endif %}
+</div>

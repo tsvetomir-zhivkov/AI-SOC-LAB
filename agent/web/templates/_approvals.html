@@ -1,0 +1,50 @@
+<div id="live" data-part="{{ url_for('part', name='approvals') }}">
+<h2>Waiting for you</h2>
+{% if waiting %}
+<table>
+<tr><th>#</th><th>Action</th><th>Target</th><th>Port</th><th>Minutes</th><th>Risk</th><th>Confidence</th><th>Reasoning</th><th>Decision</th><th>Time left</th><th></th></tr>
+{% for p in waiting %}
+<tr>
+  <td>{{ p.id }}</td>
+  <td>{{ p.action }}</td>
+  <td>{{ p.target }}</td>
+  <td>{{ p.port if p.port is not none else "-" }}</td>
+  <td>{{ "until undone" if p.action == "quarantine_network" else p.minutes }}</td>
+  <td><span class="sev {{ severity_class(p.decision.risk) }}">{{ p.decision.risk }}</span></td>
+  <td>{{ p.decision.confidence }}</td>
+  <td class="text">{{ p.decision.reasoning }}</td>
+  <td>{{ p.decision_id }}</td>
+  <td>{% if p.seconds_left > 0 %}{{ p.seconds_left // 60 }} min {{ p.seconds_left % 60 }} s{% else %}time is over (the executor will expire it){% endif %}</td>
+  <td class="buttons">
+    <form method="post" action="{{ url_for('approve', approval_id=p.id) }}"><button class="approve">Approve</button></form>
+    <form method="post" action="{{ url_for('deny', approval_id=p.id) }}"><button class="deny">Deny</button></form>
+  </td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p>Nothing is waiting for approval.</p>
+{% endif %}
+
+<h2>Last 50 answered requests</h2>
+{% if answered %}
+<table>
+<tr><th>#</th><th>Asked</th><th>Answered</th><th>Action</th><th>Target</th><th>Port</th><th>Minutes</th><th>Status</th><th>Note</th></tr>
+{% for p in answered %}
+<tr>
+  <td>{{ p.id }}</td>
+  <td><time datetime="{{ p.created_at }}">{{ p.created_at }}</time></td>
+  <td>{% if p.decided_at %}<time datetime="{{ p.decided_at }}">{{ p.decided_at }}</time>{% else %}-{% endif %}</td>
+  <td>{{ p.action }}</td>
+  <td>{{ p.target }}</td>
+  <td>{{ p.port if p.port is not none else "-" }}</td>
+  <td>{{ p.minutes }}</td>
+  <td><span class="status status-{{ p.status if p.status in ('approved', 'executing', 'executed', 'denied', 'expired', 'execution_failed') else 'unknown' }}">{{ p.status }}</span></td>
+  <td class="text">{{ p.note or "" }}</td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p>No answered requests yet.</p>
+{% endif %}
+</div>

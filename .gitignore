@@ -1,5 +1,26 @@
-logs
-router-state
+# Created again at a fresh start
+logs/
 data/
-keys/
+router-state/
 router-blocks/
+
+# Secrets
+keys/
+.env
+.env.*
+!.env.example
+
+# Databases and Redis data
+*.db
+*.db-wal
+*.db-shm
+*.rdb
+appendonlydir/
+
+# Not for GitHub
+docs/ARCHITECTURE.md
+
+# Python
+__pycache__/
+*.pyc
+.venv/

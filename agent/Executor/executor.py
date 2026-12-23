@@ -32,7 +32,7 @@ from heartbeat import beat
 from redis_bus import ack, listen_group
 from schemas import Decision
 
-APPROVAL_TIMEOUT = int(os.environ.get("APPROVAL_TIMEOUT_MINUTES", "30")) * 60   # you answer
+APPROVAL_TIMEOUT = 5 * 60      # you answer within 5 min: the ONE place (approvals.py, web page)
 APPROVED_TIMEOUT = int(os.environ.get("APPROVED_TIMEOUT_MINUTES", "10")) * 60   # we execute
 STUCK_EXECUTING = 120          # seconds; "executing" left over from a crash
 AUTO_MAX_PER_HOUR = 5          # more automatic actions than this in an hour = something is wrong

@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Error {{ code }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+<nav><a href="{{ url_for('approvals_page') }}">Back to Approvals</a></nav>
+<p class="message">Error {{ code }}: {{ message }}</p>
+</body>
+</html>

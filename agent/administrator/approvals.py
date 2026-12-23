@@ -20,7 +20,7 @@ import sys
 import db
 import firewall
 import trust
-from executor import APPROVED_TIMEOUT, audit, describe
+from executor import APPROVAL_TIMEOUT, APPROVED_TIMEOUT, audit, describe
 from untrusted import clean
 
 
@@ -51,6 +51,10 @@ def answer(approval_id, verdict, note):
         return
     if p["status"] != "waiting":
         print(f"#{approval_id} is already {p['status']}.")
+        return
+    if p["created_at"] < db.iso_ago(APPROVAL_TIMEOUT):      # also when the executor is stopped
+        print(f"#{approval_id} is older than {APPROVAL_TIMEOUT // 60} min: too late. "
+              f"Nothing was changed and nothing is learned.")
         return
     # waiting -> approved/denied only if nobody answered in the meantime (rowcount check)
     if not db.change_approval(p["id"], "waiting", verdict, note=note or None):

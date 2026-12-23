@@ -157,3 +157,4 @@ profile_default/
 .spyproject
 
 site/
+!.env.example

@@ -210,7 +210,6 @@ services:
       ROUTER_SSH_KEY: /keys/executor_ed25519
       ROUTER_KNOWN_HOSTS: /keys/known_hosts
       EXECUTOR_DRY_RUN: "0"     # 1 = print the SSH commands, change nothing
-      APPROVAL_TIMEOUT_MINUTES: "30"   # unanswered approval requests expire after this
     volumes:
       - ./data:/data                                          # the SOC database (read-write)
       - ./keys/executor_ed25519:/keys/executor_ed25519:ro     # SSH key for the router
@@ -233,6 +232,30 @@ services:
       - ./logs/ssh/client2:/logs/ssh/client2:ro
       - ./logs/ssh/router:/logs/ssh/router:ro
       - ./data:/data            # the only writable place: data/soc.db
+
+  web:                          # web page: what the agents did, Approve / Deny (agent/web)
+    build:
+      context: ./agent
+      dockerfile: web/Dockerfile   # copies only named files: no .env, no keys
+    image: lab-web:latest
+    container_name: lab-web
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_signal: SIGINT
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:                # NO env_file: no API keys, no SSH key
+      DB_PATH: /data/soc.db
+    volumes:
+      - ./data:/data            # read-write: approve/deny write, SQLite WAL needs its files
+    ports:
+      - "127.0.0.1:8080:8080"   # only this computer, never all addresses
+    networks:
+      - mgmt-net
 
 networks:
   attacker-net:
