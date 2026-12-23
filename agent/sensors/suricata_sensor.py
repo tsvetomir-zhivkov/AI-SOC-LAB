@@ -6,10 +6,11 @@ Usage: python sensors/suricata_sensor.py [path/to/eve.json]     (default: $EVE_P
 import os
 import sys
 
-from ai_sensor import COMMON_RULES, run_batch
+from ai_sensor import run_batch
 from eve_reader import eve_batches, IFACE_NAME, is_spoofed
 from heartbeat import beat
 from llm import MODEL
+from prompts import ALERTS_PROMPT as SYSTEM_PROMPT
 from untrusted import clean
 from usage import log_dropped
 
@@ -17,29 +18,6 @@ SENSOR = "alerts"
 SOURCE = "suricata_alert"
 EVE_PATH = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("EVE_PATH", "../logs/suricata/eve.json")
 WINDOW = 30
-
-SYSTEM_PROMPT = """You read summarized Suricata IDS alerts and write findings.
-
-Each group is one (source, destination, rule) with a count and the ports hit.
-An alert means a rule matched. It does not prove that the attack succeeded.
-
-Ask for each source:
-1. What was it trying to do: look around, guess passwords, use a weakness, or control a machine?
-2. How strong is the evidence: one alert, many repeats, or different alerts that fit together?
-3. Is the source outside, or one of our own clients? A client that attacks is more serious.
-
-Severity:
-- low: a single ping or information alert, or an unclear rule.
-- medium: looking around, such as scans or repeated probes.
-- high: a clear attack attempt, such as password guessing or an exploit, or several attack
-  types from one source.
-- critical: only if the alerts show that it probably worked, for example a client contacting
-  a known attack server.
-A high count alone does not make it critical.
-
-If a group is marked spoofed, the source address is fake: say so, and do not blame that machine.
-In the evidence, name the rule, the count and the ports.
-""" + COMMON_RULES
 
 # Group the alerts by (src_ip, dst_ip, signature_id, spoofed). Each group has count and distinct ports.
 def groups_for(alerts):

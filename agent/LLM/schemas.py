@@ -17,18 +17,21 @@ class Finding(BaseModel):
 
     The LLM fills only the first block (see ai_sensor.AI_FIELDS); the sensor's code sets
     the second block afterwards with model_copy(update=...), always overwriting.
-    Text is cleaned and clipped instead of rejected; an invalid IP rejects the finding.
+    Text is cleaned (control characters removed) but NEVER cut: a title or evidence over
+    max_length rejects the finding (ai_sensor then asks the AI once to shorten it). The AI is
+    told a smaller limit (80 / 250) than the real one (150 / 500). An invalid IP rejects it too.
     """
     model_config = ConfigDict(extra="forbid")
 
     # filled by the AI
-    title: str = Field(max_length=150)
+    title: str = Field(max_length=150, description="at most 80 characters")
     attack_type: AttackType
     severity: Severity
     confidence: float = Field(ge=0, le=1)
     src_ip: str | None = None
     dst_ip: str | None = None
-    evidence: str = Field(max_length=500)
+    evidence: str = Field(max_length=500,
+                          description="one short sentence with the key numbers, at most 250 characters")
     suggested_action: SuggestedAction
     # filled by the sensor's code, never by the AI
     source: Source | None = None
@@ -48,12 +51,12 @@ class Finding(BaseModel):
     @field_validator("title", mode="before")
     @classmethod
     def _clip_title(cls, v):
-        return clean(v, 147)                 # 147 + "..." = 150
+        return clean(v, len(str(v)))         # never cuts: max_length=150 rejects a longer text
 
     @field_validator("evidence", mode="before")
     @classmethod
     def _clip_evidence(cls, v):
-        return clean(v, 497)                 # 497 + "..." = 500
+        return clean(v, len(str(v)))         # never cuts: max_length=500 rejects a longer text
 
     @field_validator("first_seen", "last_seen", mode="before")
     @classmethod
@@ -82,7 +85,7 @@ class Decision(BaseModel):
     incident: str = Field(max_length=200)
     risk: Literal["low", "medium", "high", "critical"]
     confidence: float = Field(ge=0, le=1)
-    reasoning: str = Field(max_length=1500)
+    reasoning: str = Field(max_length=1500, description="2-3 short sentences")
     action: Literal["none", "monitor", "block_ip", "block_port", "isolate_host", "quarantine_network"]
     target_ip: str | None = None
     port: int | None = Field(default=None, ge=1, le=65535)   # only for block_port

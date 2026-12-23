@@ -1,4 +1,4 @@
-"""One shared LLM budget for ALL agents (free-tier limits count per Google project).
+"""One shared LLM budget for ALL agents (free-tier limits count per Google/Antropic project).
 
 Settings (.env; empty or 0 = no limit):
     LLM_MAX_PER_MINUTE=15        calls per minute, all agents together

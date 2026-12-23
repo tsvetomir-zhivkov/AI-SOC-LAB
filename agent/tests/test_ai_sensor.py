@@ -5,6 +5,8 @@ Usage (from the agent folder):  .venv/bin/python -m unittest tests.test_ai_senso
 import unittest
 from unittest import mock
 
+from pydantic import ValidationError
+
 import ai_sensor
 from schemas import Finding
 
@@ -26,10 +28,12 @@ class SchemaTest(unittest.TestCase):
         props = ai_sensor.ai_json_schema()["$defs"]["Finding"]["properties"]
         self.assertEqual(set(props), set(ai_sensor.AI_FIELDS))
 
-    def test_long_text_is_clipped_not_rejected(self):
-        f = Finding.model_validate(item(title="t" * 400, evidence="e" * 900))
-        self.assertLessEqual(len(f.title), 150)
-        self.assertLessEqual(len(f.evidence), 500)
+    def test_long_text_is_rejected_not_cut(self):
+        for field, n in (("title", 151), ("evidence", 501)):
+            with self.assertRaises(ValidationError):
+                Finding.model_validate(item(**{field: "t" * n}))
+        f = Finding.model_validate(item(title="t" * 150, evidence="e" * 500))
+        self.assertEqual((len(f.title), len(f.evidence)), (150, 500))   # kept whole
 
 
 class CheckFindingsTest(unittest.TestCase):
@@ -140,6 +144,27 @@ class RunBatchTest(unittest.TestCase):
         ask.assert_not_called()
         pub.assert_not_called()
         ai_sensor.log_dropped.assert_called_once()
+
+    def test_too_long_is_asked_again_after_the_good_one_is_published(self):
+        """One good and one too-long finding: the good one is published BEFORE the second
+        AI call; the shortened one is published after it."""
+        groups = GROUPS + [{"src_ip": "10.10.20.11", "dst_ip": "10.10.20.254", "count": 3}]
+        answers = [{"findings": [item(), item(src_ip="10.10.20.11", evidence="e" * 600)]},
+                   {"findings": [item(src_ip="10.10.20.11", evidence="short")]}]
+        events = []
+
+        def fake_ask(system, message, schema, sensor):
+            events.append("ask")
+            return answers[events.count("ask") - 1]
+
+        with mock.patch.object(ai_sensor, "ask_raw_json", side_effect=fake_ask) as ask, \
+             mock.patch.object(ai_sensor, "publish",
+                               side_effect=lambda stream, data: events.append(data["src_ip"])):
+            out = self.run_batch(groups=groups)
+        self.assertEqual(events, ["ask", "10.10.20.10", "ask", "10.10.20.11"])
+        self.assertIn(ai_sensor.SHORTER, ask.call_args_list[1].args[1])   # the second call asks to shorten
+        self.assertEqual([f.src_ip for f in out], ["10.10.20.10", "10.10.20.11"])
+        self.assertEqual(out[1].evidence, "short")
 
 
 

@@ -9,6 +9,8 @@ import time
 import unittest
 from unittest import mock
 
+from pydantic import ValidationError
+
 import http_rules
 import tools
 from sensors.auth_sensor import group_logins, parse_line
@@ -36,9 +38,9 @@ class FindingTest(unittest.TestCase):
         return dict(title="t", attack_type="brute_force", severity="high", confidence=0.9,
                     evidence="e", suggested_action="monitor", **kw)
 
-    def test_evidence_clipped_to_500(self):
-        f = Finding(**{**self.base(), "evidence": "y" * 900})
-        self.assertLessEqual(len(f.evidence), 500)
+    def test_evidence_over_500_rejected(self):
+        with self.assertRaises(ValidationError):
+            Finding(**{**self.base(), "evidence": "y" * 501})
 
     def test_bad_ip_rejected(self):
         with self.assertRaises(Exception):

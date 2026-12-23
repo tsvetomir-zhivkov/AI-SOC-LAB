@@ -11,10 +11,11 @@ import os
 import sys
 from collections import Counter, defaultdict
 
-from ai_sensor import COMMON_RULES, run_batch
+from ai_sensor import run_batch
 from eve_reader import IFACE_NAME, eve_batches, event_time, is_spoofed
 from heartbeat import beat
 from llm import MODEL
+from prompts import FLOW_PROMPT as SYSTEM_PROMPT
 from untrusted import clean, safe_int, safe_ip, safe_port
 from usage import log_dropped
 
@@ -22,30 +23,6 @@ SENSOR = "flow"
 SOURCE = "suricata_flow"
 EVE_PATH = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("EVE_PATH", "../logs/suricata/eve.json")
 WINDOW = 60
-
-SYSTEM_PROMPT = """You read summarized network flows from Suricata and write findings.
-
-Each group is one source IP: distinct destination ports and hosts, connections, unanswered
-connections (no reply packets), bytes, protocols and the time span.
-A flow shows who talked to whom and how much. It does not show what was said, so do not
-claim more than the numbers prove.
-
-Ask for each source:
-1. What is the pattern?
-   - many different ports: port scan
-   - the same port on several hosts: host sweep
-   - many connections to one forwarded port: possible password guessing
-   - much data in one direction: possible data transfer
-2. Did it get answers? Mostly unanswered means the router stopped it. Answered connections
-   to a client matter more.
-3. Is the source outside, or one of our own clients? A client that scans, or opens
-   connections to the outside, may be compromised.
-
-Use the time span: 40 connections in 5 seconds and 40 in an hour are not the same.
-A few connections to port 2201 or 2202 are normal use.
-If a group is marked spoofed, the source address is fake: say so, and do not blame that machine.
-In the evidence, give the numbers: ports, hosts, connections, unanswered, bytes and time span.
-""" + COMMON_RULES
 
 
 def iso(epoch):

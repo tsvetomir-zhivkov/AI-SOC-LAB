@@ -36,6 +36,11 @@ class LLMUnavailable(RuntimeError):
     """No LLM answer now: limit reached, 429 pause, or the API failed. Callers fall back."""
 
 
+class LLMFailed(LLMUnavailable):
+    """The API answered, but waiting will not help: a 400 or another error that is not worth
+    another try, an answer cut at max_tokens, a refusal, or an answer that is not JSON."""
+
+
 def make_client(prefix):
     """(client, model) from <prefix>_API_KEY, <prefix>_MODEL and <prefix>_EFFORT in .env."""
     effort = os.environ.get(f"{prefix}_EFFORT") or None        # empty: the model's default
@@ -68,13 +73,11 @@ def _retryable(err):
     return isinstance(err, (anthropic.APIConnectionError, anthropic.RateLimitError,
                             anthropic.InternalServerError))   # timeouts are connection errors
 
-
 def _sleep(seconds):
     end = time.time() + seconds
     while time.time() < end:                  # keep the heartbeat alive while waiting
         beat()
         time.sleep(min(1, max(0.05, end - time.time())))
-
 
 def chat(sensor, model=None, use_client=None, wait=0, system=None, **kwargs):
     """One Messages API call, within the shared limits. Returns the reply (a Message).
@@ -85,7 +88,7 @@ def chat(sensor, model=None, use_client=None, wait=0, system=None, **kwargs):
     """
     model = model or MODEL
     use_client = use_client or client
-    settings = _settings.get(id(use_client), {"effort": None, "max_tokens": 4000})
+    settings = _settings.get(id(use_client), {"effort": "medium", "max_tokens": 4000})
     if settings["effort"]:
         kwargs["output_config"] = {**kwargs.get("output_config", {}), "effort": settings["effort"]}
     if isinstance(system, str):               # the fixed part: tools + system prompt are cached
@@ -111,7 +114,7 @@ def chat(sensor, model=None, use_client=None, wait=0, system=None, **kwargs):
                 seconds = llm_limit.pause(sensor, llm_limit.retry_after(err))
                 log_skip(sensor, f"429 from the API: everyone in this project pauses {seconds} s")
             if not _retryable(err):
-                raise LLMUnavailable(f"API error: {type(err).__name__}") from err
+                raise LLMFailed(f"API error: {type(err).__name__}") from err
             if attempt == TRIES:
                 raise LLMUnavailable(f"{TRIES} tries failed, the last with {type(err).__name__}") from err
             if not isinstance(err, anthropic.RateLimitError):
@@ -121,7 +124,7 @@ def chat(sensor, model=None, use_client=None, wait=0, system=None, **kwargs):
         log_usage(sensor, model, getattr(reply, "usage", None), seconds=seconds)
         if reply.stop_reason in ("max_tokens", "refusal"):
             log_failed(sensor, model, attempt, TRIES, seconds, f"stop_reason {reply.stop_reason}")
-            raise LLMUnavailable(f"the answer stopped: {reply.stop_reason}")
+            raise LLMFailed(f"the answer stopped: {reply.stop_reason}")
         return reply
     raise LLMUnavailable("no try left")       # not reached: the loop returns or raises
 
@@ -148,4 +151,4 @@ def ask_raw_json(system_prompt, user_message, json_schema, sensor="unknown"):
     try:
         return json.loads(answer_text(reply))
     except ValueError as err:
-        raise LLMUnavailable(f"the reply is not JSON: {str(err)[:120]}") from err
+        raise LLMFailed(f"the reply is not JSON: {str(err)[:120]}") from err
