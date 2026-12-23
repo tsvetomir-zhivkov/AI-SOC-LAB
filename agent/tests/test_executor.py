@@ -274,6 +274,22 @@ class ExecutorTest(unittest.TestCase):
         self.assertIn("execution_failed", self.events())
         self.assertEqual(db.active_auto_action("10.10.20.10", 2201), None)
 
+    def test_duration_change_is_printed(self):
+        with mock.patch("builtins.print") as printed:
+            self.send("block_ip", "10.10.20.10", finding_ips=["10.10.20.10"], minutes=1440)
+        self.assertIn("1440 -> 240", " ".join(str(c.args) for c in printed.call_args_list))
+
+    def test_allowed_duration_prints_nothing(self):
+        with mock.patch("builtins.print") as printed:
+            self.send("block_ip", "10.10.20.10", finding_ips=["10.10.20.10"], minutes=30)
+        self.assertNotIn("duration changed", " ".join(str(c.args) for c in printed.call_args_list))
+
+    def test_quarantine_duration_prints_nothing(self):
+        with mock.patch("builtins.print") as printed:
+            self.send("quarantine_network", None, ["10.10.20.10"], minutes=1440)
+        self.assertEqual(len(self.waiting()), 1)                         # it really ran
+        self.assertNotIn("duration changed", " ".join(str(c.args) for c in printed.call_args_list))
+
     def test_undo_commands(self):
         import approvals
         self.trust_category("block_port:attacker")

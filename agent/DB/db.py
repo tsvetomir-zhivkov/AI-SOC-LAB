@@ -6,8 +6,8 @@ on WSL), so it runs in WAL mode with a busy timeout, and every write is one shor
 The SSH sensors open it READ-ONLY (DB_READONLY=1, a read-only mount) for "failed_before".
 
 CLI:
-    python db.py stats                 row counts per table
-    python db.py ip 10.10.20.10        what we know about one IP (the commander's ip_history)
+    python DB/db.py stats                 row counts per table
+    python DB/db.py ip 10.10.20.10        what we know about one IP (the commander's ip_history)
 """
 import datetime
 import ipaddress
@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from untrusted import clean
 
 DB_PATH = os.environ.get("DB_PATH") or os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "data", "soc.db")
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "soc.db")
 SCHEMA_VERSION = 3
 READ_ONLY = os.environ.get("DB_READONLY", "0") == "1"   # sensors: read, never write or migrate
 MAX_HISTORY_CHARS = 3000
@@ -502,6 +502,13 @@ def ip_profile(ip):
     return _one("SELECT * FROM ip_profiles WHERE ip = ?", (_ip(ip),))
 
 
+def _escaped_len(data):
+    """Characters of `data` as JSON after < and > are escaped (\\u003c, \\u003e: 6 characters
+    each), the same text the commander's tool_content sends to the model."""
+    text = json.dumps(data, default=str)
+    return len(text) + 5 * (text.count("<") + text.count(">"))
+
+
 def ip_history(ip, days=7):
     """Short summary for the commander's ip_history tool: at most MAX_HISTORY_CHARS as JSON."""
     ip = _ip(ip)
@@ -527,9 +534,9 @@ def ip_history(ip, days=7):
               "recent_findings": findings, "decisions": decisions, "actions": actions,
               "verdicts": verdicts}
     # Shrink the lists until the summary fits
-    while len(json.dumps(result, default=str)) > MAX_HISTORY_CHARS:
+    while _escaped_len(result) > MAX_HISTORY_CHARS:
         longest = max(("recent_findings", "decisions", "actions", "verdicts", "findings_by_source"),
-                      key=lambda k: len(json.dumps(result[k], default=str)))
+                      key=lambda k: _escaped_len(result[k]))
         if not result[longest]:
             break
         result[longest] = result[longest][:-1]

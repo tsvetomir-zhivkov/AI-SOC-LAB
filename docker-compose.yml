@@ -61,6 +61,7 @@ services:
         interface_name: eth1
         ipv4_address: 10.10.30.254
   client1:  # Client 1
+    init: true
     build: ./client
     container_name: lab-client1
     hostname: client1
@@ -73,6 +74,7 @@ services:
       lab-net:
         ipv4_address: 10.10.10.10
   client2:  # Client 2
+    init: true
     build: ./client
     container_name: lab-client2
     hostname: client2
@@ -201,7 +203,7 @@ services:
   executor:                     # decisions -> hard limits, trust -> router firewall over SSH
     <<: *agent                  # same image: non-root, read-only, no capabilities
     container_name: lab-executor
-    command: ["python", "executor.py"]
+    command: ["python", "Executor/executor.py"]
     environment:                # NO env_file: no LLM keys here
       REDIS_URL: redis://10.10.30.2:6379/0
       DB_PATH: /data/soc.db
@@ -220,7 +222,7 @@ services:
   commander:                    # agent loop with read-only tools -> "decisions" stream
     <<: *agent
     container_name: lab-commander
-    command: ["python", "commander.py"]
+    command: ["python", "Commander/commander.py"]
     env_file: ./agent/.env
     environment:
       <<: *agent-env

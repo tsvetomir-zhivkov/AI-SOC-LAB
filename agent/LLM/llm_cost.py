@@ -1,8 +1,8 @@
 """Show LLM usage per sensor from the "llm_usage" Redis stream: calls and tokens, and what
 did NOT happen: skipped calls (limit, 429, API error), dropped events, findings made without AI.
 
-Usage: python llm_cost.py [minutes]     (default: everything still in the stream)
-Run on WSL:  .venv/bin/python llm_cost.py 60
+Usage: python LLM/llm_cost.py [minutes]     (default: everything still in the stream)
+Run:  docker compose exec commander python LLM/llm_cost.py 60
 """
 import datetime
 import json

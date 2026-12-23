@@ -17,7 +17,7 @@ from heartbeat import beat
 from llm import MODEL
 from prompts import FLOW_PROMPT as SYSTEM_PROMPT
 from untrusted import clean, safe_int, safe_ip, safe_port
-from usage import log_dropped
+from llm_usage import log_dropped
 
 SENSOR = "flow"
 SOURCE = "suricata_flow"

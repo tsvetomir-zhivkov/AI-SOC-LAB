@@ -12,12 +12,12 @@ from heartbeat import beat
 from llm import MODEL
 from prompts import ALERTS_PROMPT as SYSTEM_PROMPT
 from untrusted import clean
-from usage import log_dropped
+from llm_usage import log_dropped
 
 SENSOR = "alerts"
 SOURCE = "suricata_alert"
 EVE_PATH = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("EVE_PATH", "../logs/suricata/eve.json")
-WINDOW = 30
+WINDOW = 10
 
 # Group the alerts by (src_ip, dst_ip, signature_id, spoofed). Each group has count and distinct ports.
 def groups_for(alerts):
@@ -87,6 +87,8 @@ def summarize(alerts, max_groups=20):
     # Sort alerts by severity and count
     result = sorted(groups.values(), key=lambda g: (
         g["severity"] if isinstance(g["severity"], int) else 9, -g["count"]))
+    if len(result) > max_groups:
+        log_dropped(SENSOR, len(result) - max_groups, f"more than {max_groups} alert groups")
     for g in result:
         ports = sorted(g["dest_ports"])
         g["distinct_dest_ports"] = len(ports)

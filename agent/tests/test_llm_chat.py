@@ -106,15 +106,15 @@ class ChatTest(unittest.TestCase):
         sensor, model, attempt, tries, _seconds, reason = self.failed.call_args.args
         self.assertEqual((sensor, model, attempt, tries, reason),
                          ("alerts", "claude-haiku-5-5", 1, 3, "APITimeoutError"))
-        with mock.patch("builtins.print") as out, mock.patch("usage._publish"):
-            import usage
+        with mock.patch("builtins.print") as out, mock.patch("llm_usage._publish"):
+            import llm_usage as usage
             usage.log_failed("alerts", "claude-haiku-5-5", 1, 3, 60.2, "APITimeoutError")
         self.assertEqual(out.call_args.args[0].strip(),
                          "[llm] alerts claude-haiku-5-5: try 1 of 3 failed after 60 s: APITimeoutError")
 
     def test_cached_tokens_count_in_the_prompt(self):
-        import usage
-        with mock.patch("builtins.print") as out, mock.patch("usage._publish") as pub:
+        import llm_usage as usage
+        with mock.patch("builtins.print") as out, mock.patch("llm_usage._publish") as pub:
             usage.log_usage("alerts", "claude-haiku-5-5", reply().usage, seconds=1.0)
         record = pub.call_args.args[0]
         self.assertEqual((record["prompt_tokens"], record["cached_tokens"]), (100, 90))

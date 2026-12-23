@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 
 import llm_limit
 from heartbeat import beat
-from usage import log_failed, log_skip, log_usage
+from llm_usage import log_failed, log_skip, log_usage
 
 load_dotenv()
 

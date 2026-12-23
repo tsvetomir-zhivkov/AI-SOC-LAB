@@ -30,7 +30,7 @@ from prompts import SHORTER
 from redis_bus import publish
 from schemas import Finding
 from untrusted import clean, safe_int, safe_port, wrap
-from usage import log_dropped, log_fallback
+from llm_usage import log_dropped, log_fallback
 
 STREAM = "findings"
 MAX_SUMMARY_CHARS = 4000
@@ -72,11 +72,12 @@ def ai_json_schema():
     return schema
 
 
-def build_summary(tag, header, groups, limit=MAX_SUMMARY_CHARS):
+def build_summary(tag, header, groups, limit=MAX_SUMMARY_CHARS, sensor=None):
     """Header + the groups wrapped as untrusted data, at most `limit` characters.
 
     Callers sort `groups` most important first; if the text is too long, groups are
-    dropped from the end and the summary says how many were left out.
+    dropped from the end and the summary says how many were left out (logged with
+    log_dropped when `sensor` is given).
     """
     groups = list(groups)
     header = clean(header, 300)
@@ -87,6 +88,8 @@ def build_summary(tag, header, groups, limit=MAX_SUMMARY_CHARS):
                 f"{limit} characters)") if dropped else ""
         text = f"{header}\n{wrap(tag, groups[:kept])}{note}"
         if len(text) <= limit or kept == 0:
+            if dropped and sensor:
+                log_dropped(sensor, dropped, f"summary over {limit} characters")
             return text
         kept -= 1
 
@@ -231,7 +234,7 @@ def run_batch(sensor, source, system_prompt, tag, header, groups, fallback=None)
     groups = mark_blocked([g for g in groups if isinstance(g, dict)], sensor)
     if not groups:
         return []
-    summary = build_summary(tag, header, groups)
+    summary = build_summary(tag, header, groups, sensor=sensor)
     facts = facts_from_groups(groups)
     try:
         raw = ask_raw_json(system_prompt, summary, ai_json_schema(), sensor=sensor)

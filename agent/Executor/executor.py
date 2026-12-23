@@ -14,7 +14,7 @@ itself is loaded from SQLite, and every id is handled once. Then:
        isolate_host, quarantine_network and test decisions: never;  needs_human: never
        at most AUTO_MAX_PER_HOUR automatic actions per hour (counted in the database)
        1 in SPOT_CHECK_EVERY trusted decisions still asks you, so trust stays up to date
-     no  -> it waits for you:  python approvals.py approve <id>  /  deny <id>
+     no  -> it waits for you:  python administrator/approvals.py approve <id>  /  deny <id>
      yes -> it acts alone; if you undo it (approvals.py unblock / unblock_port), it loses trust
 An approved request is carried out within APPROVED_TIMEOUT, or it expires.
 Every change goes over SSH to the router (firewall.py). If SSH fails, the action is
@@ -119,8 +119,8 @@ def ask_human(record, reason, spot_check=False):
           f"      {record['decision'].get('incident')}\n"
           + textwrap.fill(record["decision"].get("reasoning") or "-", width=100,
                           initial_indent="      why: ", subsequent_indent="           ") + "\n"
-          f"      python approvals.py approve {approval_id}    or    "
-          f"python approvals.py deny {approval_id}\n", flush=True)
+          f"      python administrator/approvals.py approve {approval_id}    or    "
+          f"python administrator/approvals.py deny {approval_id}\n", flush=True)
 
 
 def parse_id(value):
@@ -186,6 +186,9 @@ def handle_decision(decision_id, row):
         return
 
     minutes = firewall.clamp_minutes(d.duration_minutes)
+    if minutes != d.duration_minutes and d.action in ("block_ip", "block_port", "isolate_host"):
+        print(f"  duration changed: {d.duration_minutes} -> {minutes} minutes "
+              f"(allowed {firewall.MIN_MINUTES} to {firewall.MAX_MINUTES})", flush=True)
     decision = {**d.model_dump(), "decision_id": decision_id, "model": row.get("model"),
                 "created_at": row.get("created_at")}
     cat = trust.category(decision)
@@ -208,7 +211,7 @@ def handle_decision(decision_id, row):
     if execute(d.action, ip, minutes, source=f"auto ({why})", port=port):
         db.add_auto_action(decision_id, d.action, ip, minutes, cat, decision, port=port)
         audit("acted_alone", category=cat, target=ip, port=port, reason=why,
-              undo="python approvals.py " + UNDO[d.action].format(target=ip, port=port))
+              undo="python administrator/approvals.py " + UNDO[d.action].format(target=ip, port=port))
 
 
 def check_pending():
@@ -232,7 +235,7 @@ def check_pending():
         if (p.get("done_at") or p["created_at"]) < stuck and \
                 db.change_approval(p["id"], "executing", "execution_failed", time_column="done_at"):
             audit("execution_failed", id=p["id"], target=p["target"],
-                  reason="the executor stopped while carrying it out; check: python approvals.py blocked")
+                  reason="the executor stopped while carrying it out; check: python administrator/approvals.py blocked")
     too_old = db.iso_ago(APPROVAL_TIMEOUT)
     for p in db.approvals_with_status("waiting"):
         if p["created_at"] < too_old and db.change_approval(p["id"], "waiting", "expired"):

@@ -7,7 +7,7 @@ Each record is printed and published to the "llm_usage" Redis stream, with a "ki
     skipped   an LLM call that was not made (limit reached, 429 pause, API error)
     dropped   events or groups that never reached an LLM (batch full, blocked IP, ...)
     fallback  findings written by simple code rules instead of the LLM
-See the totals with:  python llm_cost.py
+See the totals with:  python LLM/llm_cost.py
 """
 import datetime
 from collections import defaultdict

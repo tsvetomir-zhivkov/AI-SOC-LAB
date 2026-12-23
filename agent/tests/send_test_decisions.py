@@ -8,7 +8,7 @@ real commander. Run it in the executor container (it has the database and Redis)
     docker compose exec executor python tests/send_test_decisions.py ports    # only block_port
 
 Then compare the executor's log (docker compose logs -f executor) with the "expect" column,
-and answer the approval requests:  docker compose exec executor python approvals.py list
+and answer the approval requests:  docker compose exec executor python administrator/approvals.py list
 """
 import os
 import sys

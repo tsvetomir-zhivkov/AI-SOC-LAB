@@ -1,6 +1,7 @@
 """Lessons from the human analyst (table "lessons" in the database).
 
-Usage:  python memory.py add <lesson>     |     python memory.py list
+Usage:  docker compose exec commander python administrator/memory.py add <lesson>
+        docker compose exec commander python administrator/memory.py list
 """
 import sys
 

@@ -79,17 +79,24 @@ class FindingList(BaseModel):
     findings: list[Finding]
 
 
+def _hide_min_max(schema):
+    """Claude is told the real range (the executor's) in the description, not ge/le."""
+    schema.pop("minimum", None)
+    schema.pop("maximum", None)
+
+
 class Decision(BaseModel):
     """The commander's answer. Text is cleaned like a Finding's; target_ip must be a real IP.
     The executor validates decisions loaded from the database with this model again."""
-    incident: str = Field(max_length=200)
+    incident: str = Field(max_length=200, description="at most 120 characters")
     risk: Literal["low", "medium", "high", "critical"]
     confidence: float = Field(ge=0, le=1)
     reasoning: str = Field(max_length=1500, description="2-3 short sentences")
     action: Literal["none", "monitor", "block_ip", "block_port", "isolate_host", "quarantine_network"]
     target_ip: str | None = None
     port: int | None = Field(default=None, ge=1, le=65535)   # only for block_port
-    duration_minutes: int = Field(default=60, ge=0, le=1440)
+    duration_minutes: int = Field(default=60, ge=0, le=1440, json_schema_extra=_hide_min_max,
+                                  description="how long a block lasts: 5 to 240 minutes")
     needs_human: bool
 
     @field_validator("incident", mode="before")

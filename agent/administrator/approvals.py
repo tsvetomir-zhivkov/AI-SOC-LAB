@@ -1,7 +1,7 @@
 """Your side of the process. Your answers here are what the AI earns trust from.
 
 Run it inside the executor container (it has the router's SSH key):
-    docker compose exec executor python approvals.py <command>
+    docker compose exec executor python administrator/approvals.py <command>
 
 Commands:
     list                            what is waiting for you (and recent results)

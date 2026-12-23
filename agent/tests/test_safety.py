@@ -397,9 +397,9 @@ class CommanderTest(unittest.TestCase):
 
     def test_when_to_decide(self):
         low = {"severity": "low"}
-        self.assertFalse(self.c.should_decide([low], 100, 110, 115)[0])      # busy, young
-        self.assertTrue(self.c.should_decide([low], 100, 140, 146)[0])       # 45 s after the first
-        self.assertTrue(self.c.should_decide([low], 100, 100, 116)[0])       # 15 s quiet
+        self.assertFalse(self.c.should_decide([low], 100, 110, 113)[0])      # busy, young
+        self.assertTrue(self.c.should_decide([low], 100, 118, 121)[0])       # 20 s after the first
+        self.assertTrue(self.c.should_decide([low], 100, 100, 106)[0])       # 5 s quiet
         self.assertTrue(self.c.should_decide([{"severity": "critical"}], 100, 100, 100)[0])
         self.assertFalse(self.c.should_decide([], 0, 0, 1000)[0])
 

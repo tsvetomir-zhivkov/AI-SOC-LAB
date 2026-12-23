@@ -38,6 +38,24 @@ def run_tool(call, tools, tool_definitions):
         return {"error": str(err)[:300]}
 
 
+def tool_content(result, limit=MAX_TOOL_RESULT):
+    """A tool result as JSON text for the model: marked untrusted, at most `limit` characters
+    and always valid JSON. A list that is too long loses whole items from its end (the tools
+    list the newest first, so the newest stay); "left_out" says how many."""
+    items = result if isinstance(result, list) else None
+    kept = len(items) if items is not None else 0
+    while True:
+        data = {"untrusted_data": result if items is None else items[:kept]}
+        if items is not None and kept < len(items):
+            data["left_out"] = len(items) - kept
+        content = json.dumps(data, default=str).replace("<", "\\u003c").replace(">", "\\u003e")
+        if len(content) <= limit:
+            return content
+        if items is None or kept == 0:
+            return json.dumps({"error": f"the tool result is over {limit} characters"})
+        kept -= 1
+
+
 def run_agent(client, model, messages, tool_definitions, tools, schema, max_steps=6, sensor="agent"):
     """Loop: the model calls tools until it answers; the answer must match `schema`.
     Every LLM call goes through llm.chat (shared limits; it waits for a slot if needed).
@@ -59,11 +77,8 @@ def run_agent(client, model, messages, tool_definitions, tools, schema, max_step
             for call in calls:
                 print(f"  step {step}: {call.name}({json.dumps(call.input, default=str)[:200]})")
                 result = run_tool(call, tools, tool_definitions)
-                # Tool results come from logs: mark them as untrusted data for the model
-                content = json.dumps({"untrusted_data": result}, default=str)
-                content = content.replace("<", "\\u003c").replace(">", "\\u003e")
                 results.append({"type": "tool_result", "tool_use_id": call.id,
-                                "content": content[:MAX_TOOL_RESULT]})
+                                "content": tool_content(result)})
             messages.append({"role": "user", "content": results})   # all results in ONE message
             continue
 

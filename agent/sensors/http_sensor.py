@@ -16,7 +16,7 @@ from heartbeat import beat
 from llm import MODEL
 from prompts import HTTP_PROMPT as SYSTEM_PROMPT
 from untrusted import clean, safe_ip, safe_port
-from usage import log_dropped
+from llm_usage import log_dropped
 
 SENSOR = "http"
 SOURCE = "suricata_http"

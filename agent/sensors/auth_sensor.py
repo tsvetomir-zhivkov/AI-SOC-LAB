@@ -23,7 +23,7 @@ from heartbeat import beat
 from llm import MODEL
 from prompts import SSH_PROMPT as SYSTEM_PROMPT
 from untrusted import clean, safe_ip
-from usage import log_dropped
+from llm_usage import log_dropped
 from windows import Window
 
 SOURCE = "ssh"

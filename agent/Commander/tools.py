@@ -16,7 +16,7 @@ from untrusted import clean
 
 EVE_PATH = os.environ.get("EVE_PATH", "../logs/suricata/eve.json")
 SSH_LOG_DIR = os.environ.get("SSH_LOG_DIR", "../logs/ssh")
-HOST_NAME = re.compile(r"^[a-z0-9-]{1,32}$")
+SSH_HOSTS = [*network.HOSTS, "router"]   # the hosts with an sshd log (auth_events)
 TAIL_BYTES = 8 * 1024 * 1024       # only the end of a log is read (eve.json can be huge)
 EVENT_TYPES = ("alert", "http", "dns", "flow", "ssh")
 
@@ -94,27 +94,22 @@ def recent_events(ip, limit=20, event_type=None, suspicious_only=False):
     return matches
 
 
-def auth_events(ip, host=None, limit=20):
-    """Recent sshd log lines that mention `ip`, newest first, from one or all clients."""
+def auth_events(ip, host, limit=20):
+    """Recent sshd log lines of ONE host that mention `ip`, newest first."""
     ip = str(ipaddress.ip_address(ip))
     limit = max(1, min(int(limit), 50))
-    if not os.path.isdir(SSH_LOG_DIR):
-        return {"error": "no ssh logs available"}
-    available = sorted(h for h in os.listdir(SSH_LOG_DIR) if HOST_NAME.match(h))
-    if host is not None and host not in available:     # only known folders: no path tricks
-        return {"error": f"unknown host, choose one of {available}"}
+    if host not in SSH_HOSTS:                          # only the fixed names: no path tricks
+        return {"error": f"unknown host, choose one of {SSH_HOSTS}"}
+    path = os.path.join(SSH_LOG_DIR, host, "sshd.log")
+    if not os.path.exists(path):
+        return {"error": f"no ssh log for {host}"}
     pattern = re.compile(rf"(?:from|for|by|user \S+) {re.escape(ip)}(?: |$)")
     matches = []
-    for h in [host] if host else available:
-        path = os.path.join(SSH_LOG_DIR, h, "sshd.log")
-        if not os.path.exists(path):
-            continue
-        last_lines = tail_lines(path, 3000)
-        for line in reversed(last_lines):
-            if pattern.search(line) or f" {ip} port " in line:
-                matches.append({"host": h, "line": clip(line.strip(), 200)})
-                if len(matches) >= limit:
-                    return matches
+    for line in reversed(tail_lines(path, 3000)):
+        if pattern.search(line) or f" {ip} port " in line:
+            matches.append({"host": host, "line": clip(line.strip(), 200)})
+            if len(matches) >= limit:
+                break
     return matches
 
 
@@ -152,16 +147,19 @@ TOOL_DEFINITIONS = [
     {
         "name": "auth_events",
         "description": "Get recent SSH server log lines (failed/accepted logins, disconnects) "
-                       "that mention the given IP, from the lab clients' sshd logs.",
+                       "that mention the given IP, from the sshd logs of the lab clients and "
+                       "the router. Checks one host. To check several hosts, call it once for "
+                       "each host in the same step.",
         "strict": True,
         "input_schema": {
             "type": "object",
             "properties": {
                 "ip": {"type": "string", "description": "IPv4 or IPv6 address"},
-                "host": {"type": "string", "description": "Optional: " + " or ".join(network.HOSTS)},
+                "host": {"type": "string", "enum": SSH_HOSTS,
+                         "description": "Which host's sshd log: " + ", ".join(SSH_HOSTS)},
                 "limit": {"type": "integer", "description": "How many lines, 1 to 50"},
             },
-            "required": ["ip"],
+            "required": ["ip", "host"],
             "additionalProperties": False,
         },
     },

@@ -16,7 +16,7 @@ from heartbeat import beat
 from llm import MODEL
 from prompts import DNS_PROMPT as SYSTEM_PROMPT
 from untrusted import clean, safe_ip
-from usage import log_dropped
+from llm_usage import log_dropped
 
 # Used only to describe names as facts for the LLM (not to decide anything)
 CONFIG = {
