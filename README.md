@@ -104,7 +104,6 @@ There are several services which are reachable from the 'internet' (through the 
 ┌────────────────────────────┐
 │          Web page          │  admin tool: monitor findings, decisions and actions · approve / deny
 └────────────────────────────┘
-
 ```
 
 ## Safety Rules
@@ -116,7 +115,7 @@ An AI can be wrong, and an attacker can write text into the logs to trick it. Th
 * **Time limits:** a block lasts between 5 and 240 minutes. A request that is not answered within 5 minutes expires, and nothing is blocked.
 * **Limited access:** the SSH key of the executor can run only one script on the router. The agents run without root rights and with a read-only file system.
 
-### Trust factor
+## Trust factor
 In the beginning, the system asks the human about every action. An action can run alone only after at least 10 answers, when at least 95% of them are approved and none of the last 5 is denied or undone. Even then:
 * At most 5 automatic actions are allowed per hour.
 * Every 5th trusted decision still asks the human.
@@ -163,7 +162,7 @@ docker compose up -d --build
 
 Then open the web page at `http://127.0.0.1:8080`.
 
-## Attack the network (example)
+### Attack the network (example)
 Open a shell in the attacker container:
 
 ```bash
