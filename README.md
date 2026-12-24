@@ -136,8 +136,8 @@ The network administrator has full control of the lab, including the firewall, t
 You need Linux or WSL2 with Docker, and your own Claude API key. Run the commands as root:
 
 ```bash
-git clone https://github.com/tsvetomir-zhivkov/AI-SOC-LAB.git
-cd AI-SOC-LAB
+git clone https://github.com/tsvetomir-zhivkov/Multi-Agent-SOC-LAB.git
+cd Multi-Agent-SOC-LAB
 cp agent/.env.example agent/.env
 ```
 
