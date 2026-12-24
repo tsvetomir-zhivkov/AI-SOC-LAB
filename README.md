@@ -136,11 +136,11 @@ The network administrator has full control of the lab, including the firewall, t
 ## Quick Start
 You need Linux or WSL2 with Docker, and your own Claude API key. Run the commands as root:
 
-'''bash
+```bash
 git clone https://github.com/tsvetomir-zhivkov/AI-SOC-LAB.git
 cd AI-SOC-LAB
 cp agent/.env.example agent/.env
-'''
+```
 
 Fill in these values in `agent/.env:
 * `LLM_MODEL`, `LLM_API_KEY` and `LLM_EFFORT` for the ATA
@@ -157,9 +157,10 @@ COMMANDER_EFFORT=medium
 
 Start the lab
 
-'''bash
+```bash
 docker compose up -d --build
-'''
+```
+
 Then open the web page at `http://127.0.0.1:8080`.
 
 ## Attack the network (example)
