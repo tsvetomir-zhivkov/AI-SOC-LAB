@@ -35,8 +35,8 @@ Depending on how much trust the system has earned over time, the action is eithe
 
 The router (Ubuntu machine) connects all three networks. It runs a firewall (nftables) and an Intrusion Detection System (Suricata).
 There are several services which are reachable from the 'internet' (through the router's public IP address `10.10.20.254`):
-* Port '22' - the SSH server of the router itself.
-* Port '2201' - forwarded to the SSH server of client1.
+* Port `22` - the SSH server of the router itself.
+* Port `2201` - forwarded to the SSH server of client1.
 * Port `2202` - forwarded to the SSH server of client2.
 
 ## Detection and Response Pipeline
