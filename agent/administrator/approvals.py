@@ -81,14 +81,14 @@ def unblock(ip, note):
     except ValueError:
         sys.exit(f"Not an IP address: {ip}")
     ok, output = firewall.unblock(ip)
-    a = db.active_auto_action(ip)
+    a = db.active_auto_action(ip) if ok else None     # failed: nothing was changed
     if a and db.undo_auto_action(a["id"]) and \
             trust.record_outcome(a["decision"], "undone", via="cli", note=note or "unblocked by hand"):
         trusted, why = trust.is_trusted(a["category"])
         print(f"Recorded as a mistake. {a['category']}: "
               f"{'TRUSTED' if trusted else 'asks you again'} ({why})")
     audit("unblocked" if ok else "unblock_failed", target=ip, by="you", output=output[:300])
-    print("Unblocked." if ok else f"Failed: {output}")
+    print("Unblocked." if ok else f"Failed: {output}\nNothing was changed, and nothing is recorded for trust.")
 
 
 def unblock_port(ip, port, note):
@@ -98,7 +98,7 @@ def unblock_port(ip, port, note):
     except ValueError as err:
         sys.exit(f"Not valid: {err}")
     ok, output = firewall.unblock_port(ip, port)
-    a = db.active_auto_action(ip, port)
+    a = db.active_auto_action(ip, port) if ok else None     # failed: nothing was changed
     if a and db.undo_auto_action(a["id"]) and \
             trust.record_outcome(a["decision"], "undone", via="cli", note=note or "port unblocked by hand"):
         trusted, why = trust.is_trusted(a["category"])
@@ -106,7 +106,7 @@ def unblock_port(ip, port, note):
               f"{'TRUSTED' if trusted else 'asks you again'} ({why})")
     audit("port_unblocked" if ok else "port_unblock_failed", action="block_port", target=ip, port=port,
           by="you", note=note, output=output[:300])
-    print("Port unblocked." if ok else f"Failed: {output}")
+    print("Port unblocked." if ok else f"Failed: {output}\nNothing was changed, and nothing is recorded for trust.")
 
 
 def unquarantine(note):
