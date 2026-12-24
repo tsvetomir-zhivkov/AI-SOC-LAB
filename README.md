@@ -1,16 +1,14 @@
-# Multi-Agent SOC LAB
-A small Security Operations Center (SOC) lab where AI agents detect 
+# Multi-Agent SOC LAB 🛡️
+A small Security Operations Center (SOC) lab where AI agents detect suspicious events, decide what to do, and respond quickly with the approval of a network administrator.
 
 ## Overview
-This project demonstrates how AI agents could be used in defending small Local Area Networks (LANs).
-An attacker machine, outside the private network, attaks the hosts of the network through a router's public IP address.
-An AI Alert Triage Analyst reads real-time logs and report suspicious activity as findings. Afterwards, an AI commander 
-reads the findings, connects the reports into one incident and makes a decision.
-Depending on the AI commander's trust level, it can automatically commit the action or it must ask human to 
-either approve or deny it.
+This project demonstrates how AI agents can be used to defend a small Local Area Network (LAN).
+An attacker machine outside the private network attacks vulnerable hosts in the network through the router's public IP address.
+An AI Alert Triage Analyst (ATA) continuously monitors the logs and reports suspicious activity as findings. An AI Commander then reads the findings, connects them into one incident, and makes a decision.
+Depending on how much trust the system has earned over time, the action is either carried out automatically or a human must approve or deny it first.
 
 > [!IMPORTANT]
-> The lab is made for learning and runs in a virtual environment on your own computer.
+> The lab is made for learning and runs in Docker containers on your own computer.
 > It uses weak passwords on purpose, so never connect it to a real network. The agents call the Claude API,
 > which costs money and requires your own API key.
 
@@ -28,82 +26,93 @@ either approve or deny it.
 
 ## Network
 
-| Name | Network | Machines | Simulates
-|---|---|---|---|
-| Attacker | `10.10.20.0/24` | hacker (Kali Linux) | An outside attacker from the internet |
-| LAN | `10.10.10.0/24` | client1 (Ubuntu); client2 (Ubuntu) | Hosts on a local network (LAN) | 
-| Management | `10.10.30.0/24` | Redis, AI agents, executor, administrator's web page | An isolated network with the tools that protect the LAN |
+| Network | Network Address | Machine | IP Address | Default Gateway | Simulates
+|---|---|---|---|---|---|
+| Attacker | `10.10.20.0/24` | hacker (Kali Linux) | `10.10.20.10` | `10.10.20.254` | An outside attacker from the internet |
+| Client | `10.10.10.0/24` | client1 (Ubuntu) | `10.10.10.10` | `10.10.10.254` | A host on a local network (LAN) | 
+| Client | `10.10.10.0/24` | client2 (Ubuntu) | `10.10.10.20` | `10.10.10.254` | A host on a local network (LAN) | 
+| Management | `10.10.30.0/24` | Redis, AI agents, executor, administrator's tools (web page) | Redis `10.10.30.2`, executor `10.10.30.5` | Docker's gateway | A separate network consisting of all tools required to protect the local network (LAN) |
 
-The router (Ubuntu) connects all three networks, and it runs both the firewall and the IDS.
-
-The attacker can reach only the public IP address of the router, `10.10.20.254`:
-* Port '22' - the SSH server of the router itself
-* Port '2201' - forwarded to the SSH server of the client1
-* Port `2202` - forwarded to the SSH server of the client3
+The router (Ubuntu machine) connects all three networks. It runs a firewall (nftables) and an Intrusion Detection System (Suricata).
+There are several services which are reachable from the 'internet' (through the router's public IP address `10.10.20.254`):
+* Port '22' - the SSH server of the router itself.
+* Port '2201' - forwarded to the SSH server of client1.
+* Port `2202` - forwarded to the SSH server of client2.
 
 ## Pipeline
 
-* **Sensors** read the Suricata (alerts, flow, dns, http) and SSH logs. Similar logs are then seperated into groups and sent to the ATA AI.
-* **Alert Triage Analyst (AI)** reads the grouped logs and reports it to the commander as a finding.
-* **Commander (AI)** connects the related findings into one incident. It can use read-only tools to check previous logs, findings and decisions related to a specific IP address, and then it decides what should be done.
-* **Executor** checks the decision against fixed rules, asks the human, and changes the firewall rules of the router over SSH connection.
-* **Network Administrator (Human)** approves or denies an action proposal via the local web page. Its choise affects the Commanders gained trust.
-
-
-```mermaid
-flowchart TD
-    A["Internet"] --> B["Network traffic through the router"]
-    B --> C["Suricata IDS and SSH log<br/>eve.json / sshd.log"]
-    C --> D["Sensors<br/>read, group"]
-    D --> E["Alert Triage Analyst AI<br/>create a finding, validate output"]
-    E --> F[("Redis<br/>findings stream")]
-    F --> G["Commander<br/>read memory, investigate findings,<br/>use tools, save to DB"]
-    G --> H[("Redis<br/>decisions stream")]
-    H --> I["Executor<br/>hard limits, grounding,<br/>duplicate, trust"]
-    I -->|trusted| J["Auto action"]
-    I -->|not trusted| K["Human approval"]
-    J --> L["SSH<br/>fw_action"]
-    K -->|approved| L
-    L --> M["Router<br/>block IP, block port,<br/>isolate, quarantine"]
-```
+* **Sensors** read the Suricata (alerts, flows, DNS, HTTP) and the SSH logs. Similar events are then grouped and sent to the ATA.
+* **Alert Triage Analyst (AI)** analyzes the grouped events and reports suspicious activity to the commander as findings.
+* **Commander (AI)** connects related findings into one incident. It can use tools to check previous logs, findings and decisions related to a specific IP address, and then it decides what should be done.
+* **Executor** checks the decision against fixed rules, asks the human if approval is needed, and changes the firewall rules of the router over an SSH connection.
+* **Network Administrator (Human)** approves or denies the proposed action on the local web page. Each answer affects how much the system is trusted to act on its own. 
 
 ```
-Internet
-  |
-  ▼
-Network traffic thrrough the router
-  │
-  ▼
-Suricata IDS and SSH log ---- eve.json/sshd.log
-  │
-  ▼
-Sensors ─ read → group
-  │
-  ▼
-Alert Triage Analyst AI - create a finding → validate output
-  │
-  ▼
-Redis ───── "findings" stream
-  │
-  ▼
-Commander ─ read memory → investigate findings → use tools → save to db
-  │
-  ▼
-Redis ───── "decisions" sream
-  │
-  ▼
-Executor ── hard limits → grounding → duplicate → trust
-  │
-  ├─ trusted ───────► auto action ──────────┐
-  └─ not trusted ───► human approval ───────┤
-                                            │
-  ┌─────────────────────────────────────────┘
-  ▼
-SSH ─────── fw_action
-  │
-  ▼
-Router ──── block IP · block port · isolate · quarantine
+┌────────────────────────────┐
+│          Internet          │
+└──────────────┬─────────────┘
+               ▼
+┌────────────────────────────┐
+│           Router           │  network traffic to router, client1, client2 (LAN)
+└──────────────┬─────────────┘
+               ▼
+┌────────────────────────────┐
+│   Suricata IDS + SSH log   │  eve.json / sshd.log
+└──────────────┬─────────────┘
+               ▼
+┌────────────────────────────┐
+│          Sensors           │  read → group
+└──────────────┬─────────────┘
+               ▼
+┌────────────────────────────┐
+│  Alert Triage Analyst AI   │  create a finding → validate output
+└──────────────┬─────────────┘
+               ▼
+┌────────────────────────────┐
+│           Redis            │  publish to "findings" stream
+└──────────────┬─────────────┘
+               ▼
+┌────────────────────────────┐
+│         Commander          │  read memory → investigate findings → use tools → save to DB
+└──────────────┬─────────────┘                         ▲                 │
+               ▼                                       └───── loop ──────┘
+┌────────────────────────────┐
+│           Redis            │  publish to "decisions" stream
+└──────────────┬─────────────┘
+               ▼
+┌────────────────────────────┐
+│          Executor          │  check if allowed → check evidence → check duplicate → check trust 
+└──────────────┬─────────────┘
+               ├───────────────────────────┐
+       trusted ▼                           ▼ not trusted
+    ┌────────────────────┐      ┌────────────────────┐
+    │    Auto action     │      │   Human approval   │  updates commander's trust
+    └──────────┬─────────┘      └──────────┬─────────┘
+               │                           │ approved · denied/expired → stop
+               ├───────────────────────────┘
+               ▼
+┌────────────────────────────┐
+│          Executor          │  execute action over SSH → save to DB
+└──────────────┬─────────────┘
+               ▼
+┌────────────────────────────┐
+│           Router           │  block IP/block port/isolate/quarantine/monitor/none
+└────────────────────────────┘
+
+
+
+┌────────────────────────────┐
+│          Web page          │  admin tool: monitor findings, decisions and actions · approve / deny
+└────────────────────────────┘
+
 ```
+
+## Safety Rules
+
+## Earned trust
+In the beginning, the system asks the human about every action. 
+
+## Administrator's control
 
 ## Quick Start
 You need your own Claude API key. Run the commands as root:
@@ -116,13 +125,21 @@ cp agent/.env.example agent/.env
 
 Fill in these values in `agent/.env:
 * `LLM_MODEL`, `LLM_API_KEY` and `LLM_EFFORT` for the ATA agent
-* `COMMANDER_MODEL`, `COMMANDER_API_KEY` and `COMMANDER_EFFORT` for the commander agent
-The lab was tested with the model these settings:
-...
+* `COMMANDER_MODEL`, `COMMANDER_API_KEY` and `COMMANDER_EFFORT` for the Commander agent
+
+The lab was tested with these settings:
+LLM_MODEL=claude-haiku-5-5
+LLM_EFFORT=low
+
+COMMANDER_MODEL=claude-haiku-5-5
+LLM_EFFORT=medium
 
 '''bash
 docker compose up -d --build
 '''
+
+
+## 
 
 
 
