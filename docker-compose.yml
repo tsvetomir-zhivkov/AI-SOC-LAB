@@ -31,10 +31,35 @@ x-agent-env: &agent-env
   ROUTER_STATE_DIR: /router-state
 
 services:
+  setup:                        # at every "up", before the services that use keys/ or data/:
+    build: ./agent              # SSH keys if there are none yet, owner of data/ (scripts/setup.sh)
+    image: lab-agents:latest    # the agents' image: it has ssh-keygen
+    container_name: lab-setup
+    user: "0:0"                 # root: it makes root-owned keys and changes owners
+    command: ["bash", "/lab/scripts/setup.sh"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add:
+      - CHOWN                   # chown 10001 (data/, the executor's key)
+      - FOWNER                  # chmod the executor's key after it belongs to 10001
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true             # not a long-running program
+    restart: "no"
+    volumes:
+      - ./scripts:/lab/scripts:ro   # setup.sh and make_keys.sh, nothing else
+      - ./keys:/lab/keys
+      - ./data:/lab/data
+
   router:   # Virtual router
     build: ./router
     container_name: lab-router
     hostname: router
+    depends_on:
+      setup:
+        condition: service_completed_successfully   # the keys exist
     cap_add:
       - NET_ADMIN   # network administration
       - NET_RAW     # raw sockets (open raw and packet sockets)
@@ -158,6 +183,11 @@ services:
   sensor-ssh-client1:           # sshd log of client1 -> LLM
     <<: *agent
     container_name: lab-sensor-ssh-client1
+    depends_on:
+      redis:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     command: ["python", "sensors/auth_sensor.py", "/logs/ssh/client1/sshd.log",
               "--host", "client1", "--server-ip", "10.10.10.10"]
     env_file: ./agent/.env
@@ -173,6 +203,11 @@ services:
   sensor-ssh-client2:           # sshd log of client2 -> LLM
     <<: *agent
     container_name: lab-sensor-ssh-client2
+    depends_on:
+      redis:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     command: ["python", "sensors/auth_sensor.py", "/logs/ssh/client2/sshd.log",
               "--host", "client2", "--server-ip", "10.10.10.20"]
     env_file: ./agent/.env
@@ -188,6 +223,11 @@ services:
   sensor-ssh-router:            # sshd log of the router's public sshd -> LLM
     <<: *agent
     container_name: lab-sensor-ssh-router
+    depends_on:
+      redis:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     command: ["python", "sensors/auth_sensor.py", "/logs/ssh/router/sshd.log",
               "--host", "router", "--server-ip", "10.10.20.254"]
     env_file: ./agent/.env
@@ -203,6 +243,11 @@ services:
   executor:                     # decisions -> hard limits, trust -> router firewall over SSH
     <<: *agent                  # same image: non-root, read-only, no capabilities
     container_name: lab-executor
+    depends_on:
+      redis:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     command: ["python", "Executor/executor.py"]
     environment:                # NO env_file: no LLM keys here
       REDIS_URL: redis://10.10.30.2:6379/0
@@ -221,6 +266,11 @@ services:
   commander:                    # agent loop with read-only tools -> "decisions" stream
     <<: *agent
     container_name: lab-commander
+    depends_on:
+      redis:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     command: ["python", "Commander/commander.py"]
     env_file: ./agent/.env
     environment:
@@ -239,6 +289,9 @@ services:
       dockerfile: web/Dockerfile   # copies only named files: no .env, no keys
     image: lab-web:latest
     container_name: lab-web
+    depends_on:
+      setup:
+        condition: service_completed_successfully
     read_only: true
     tmpfs:
       - /tmp
