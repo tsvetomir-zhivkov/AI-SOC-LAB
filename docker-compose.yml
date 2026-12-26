@@ -30,6 +30,16 @@ x-agent-env: &agent-env
   SSH_LOG_DIR: /logs/ssh
   ROUTER_STATE_DIR: /router-state
 
+x-kali: &kali
+  build: ./kali
+  cap_add:
+    - NET_ADMIN
+    - NET_RAW
+  # Default route via the router's public IP; no route to 10.10.10.0/24
+  command: ["sh", "-c", "ip route replace default via 10.10.20.254 && exec sleep infinity"]
+  stdin_open: true  # Keeps STDIN open
+  tty: true # Allocates a pseudo-terminal (interactive terminal)
+
 services:
   setup:                        # at every "up", before the services that use keys/ or data/:
     build: ./agent              # SSH keys if there are none yet, owner of data/ (scripts/setup.sh)
@@ -111,20 +121,29 @@ services:
     networks:
       lab-net:
         ipv4_address: 10.10.10.20
-  kali:
-    build: ./kali
-    container_name: lab_kali
-    hostname: kali
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
-    # Default route via the router's public IP; no route to 10.10.10.0/24
-    command: ["sh", "-c", "ip route replace default via 10.10.20.254 && exec sleep infinity"]
-    stdin_open: true  # Keeps STDIN open
-    tty: true # Allocates a pseudo-terminal (interactive terminal)
+  kali1:
+    <<: *kali
+    container_name: lab_kali1
+    hostname: kali1
     networks:
       attacker-net:
         ipv4_address: 10.10.20.10
+
+  kali2:
+    <<: *kali
+    container_name: lab_kali2
+    hostname: kali2
+    networks:
+      attacker-net:
+        ipv4_address: 10.10.20.11
+
+  kali3:
+    <<: *kali
+    container_name: lab_kali3
+    hostname: kali3
+    networks:
+      attacker-net:
+        ipv4_address: 10.10.20.12
   redis:  # TODO: I may have problems with Docker protections rules between containers
     image: redis:7-alpine
     container_name: lab-redis

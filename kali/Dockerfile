@@ -8,9 +8,10 @@ RUN echo 'deb http://kali.download/kali kali-rolling main contrib non-free non-f
     && echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80retries \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-        nmap hydra openssh-client curl iputils-ping netcat-openbsd ca-certificates iproute2 \
+        unzip nmap hydra openssh-client curl iputils-ping netcat-openbsd ca-certificates iproute2 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY passwords.txt /root/passwords.txt
+COPY rockyou.txt.zip /usr/share/wordlists/
+RUN unzip /usr/share/wordlists/rockyou.txt.zip
 
 WORKDIR /root
