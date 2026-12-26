@@ -201,3 +201,6 @@ What should happen:
 * Develop an MCP server to enable compatibility with multiple AI models for future benchmarking.
 
 ## Video
+
+▶️ [Watch the demo](demo/demo-video.mp4)
+
