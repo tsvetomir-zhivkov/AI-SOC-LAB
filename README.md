@@ -29,6 +29,8 @@ Depending on how much trust the system has earned over time, the action is eithe
 | Network | Network Address | Machine | IP Address | Default Gateway | Simulates
 |---|---|---|---|---|---|
 | Attacker | `10.10.20.0/24` | hacker (Kali Linux) | `10.10.20.10` | `10.10.20.254` | An outside attacker from the internet |
+| Attacker | `10.10.20.0/24` | hacker (Kali Linux) | `10.10.20.11` | `10.10.20.254` | An outside attacker from the internet |
+| Attacker | `10.10.20.0/24` | hacker (Kali Linux) | `10.10.20.12` | `10.10.20.254` | An outside attacker from the internet |
 | Client | `10.10.10.0/24` | client1 (Ubuntu) | `10.10.10.10` | `10.10.10.254` | A host on a local network (LAN) | 
 | Client | `10.10.10.0/24` | client2 (Ubuntu) | `10.10.10.20` | `10.10.10.254` | A host on a local network (LAN) | 
 | Management | `10.10.30.0/24` | Redis, AI agents, executor, administrator's tools (web page) | Redis `10.10.30.2`, executor `10.10.30.5` | Docker's gateway | A separate network consisting of all tools required to protect the local network (LAN) |
@@ -150,7 +152,7 @@ The lab was tested with these settings:
 LLM_MODEL=claude-haiku-5-5
 LLM_EFFORT=low
 
-COMMANDER_MODEL=claude-haiku-5-5
+COMMANDER_MODEL=claude-sonnet-4-6
 COMMANDER_EFFORT=medium
 ```
 
@@ -166,7 +168,7 @@ Then open the web page at `http://127.0.0.1:8080`.
 Open a shell in the attacker container:
 
 ```bash
-docker exec -it lab_kali bash
+docker exec -it lab_kali1 bash
 ```
 
 Then run a brute-force attack against the SSH server of client1, client2 or router:
@@ -191,6 +193,7 @@ What should happen:
 
 ## Planned improvements
 * Extend the network with more hosts.
+* Optimize response time.
 * Add a server with HTTP, DNS and FTP in the protected network.
 * Add tools that let the commander log into a host and inspect its connections and processes.
 * Let the commander teach the triage analyst which kinds of findings it should report.
